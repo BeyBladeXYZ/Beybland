@@ -8,12 +8,13 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
 
-    <title>BEYBLADE X 賽事管理系統</title>
-    <!-- 修正版：完整 JSON 備份、IndexedDB 備援、歷屆封存與稽核上限 -->
+    <title>BEYBLADE X 賽事管理系統 V9.3</title>
 
 
 
-    <!-- PWA Web App Manifest --><script type="text/javascript" nonce="d3e2a30b6fd04bfea5031bf7bc8" src="//local.adguard.org?ts=1798632410452&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_00000000f0409206885cb41ea4c6015b%26fn%3Dbeyblade-v9.2.html%26cd%3Dattachment%26ts%3D499620%26p%3Dfs%26cid%3D1%26sig%3De5444b97fa79ad0ec00bb41a5f54f97505ec753e25637776ed0fcd226d000a75%26v%3D0&amp;app=chrome.exe&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-push&amp;st-loc&amp;st-dnt&amp;st-1pcttl=4320"></script><script type="text/javascript" nonce="d3e2a30b6fd04bfea5031bf7bc8" src="//local.adguard.org?ts=1798632410452&amp;name=AdGuard%20Extra&amp;name=AdGuard%20Popup%20Blocker&amp;type=user-script"></script><link rel="manifest" href="manifest.json">
+    <!-- PWA Web App Manifest -->
+
+    <link rel="manifest" href="manifest.json">
 
     <meta name="theme-color" content="#030712">
 
@@ -21,7 +22,7 @@
 
 
 
-    <script src="https://cdn.tailwindcss.com/"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
 
     <script>
 
@@ -53,7 +54,7 @@
 
     </script>
 
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/vue@3.5.49/dist/vue.global.js"></script>
 
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 
@@ -123,12 +124,10 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
         window.addEventListener('load', () => {
 
-            navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-                .then(registration => {
-                    // 請瀏覽器直接檢查伺服器上的 SW 檔案，降低舊快取長期未更新的機率。
-                    registration.update().catch(error => console.warn('ServiceWorker 更新檢查失敗:', error));
-                    console.log('ServiceWorker 註冊成功:', registration.scope);
-                })
+            navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})
+
+                .then(registration => console.log('ServiceWorker 註冊成功:', registration.scope))
+
                 .catch(error => console.log('ServiceWorker 註冊失敗:', error));
 
         });
@@ -140,6 +139,8 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
 
 <div id="app" v-cloak class="max-w-[98%] mx-auto glass-panel p-4 md:p-8 rounded-2xl border border-gray-800 shadow-2xl relative">
+<div v-if="!ready" class="fixed inset-0 z-[999] bg-gray-950/95 flex items-center justify-center text-white font-bold">正在載入賽事資料…</div>
+
 
 
 
@@ -247,7 +248,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                 <h3 class="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-amber-500">🌍 世界積分排名與成就榜 (USATT 制)</h3>
 
-                <button @click="showGlobalModal = false" class="text-gray-400 hover:text-white text-3xl leading-none">×</button>
+                <button @click="showGlobalModal = false" class="text-gray-400 hover:text-white text-3xl leading-none">&times;</button>
 
             </div>
 
@@ -327,7 +328,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                             <span class="text-gray-300 font-bold">暴衝觸發門檻 (單屆淨漲分)：</span>
 
-                            <input type="number" v-model.number="surgeThreshold" @change="onScoreChange()" min="20" max="200" class="w-16 bg-gray-900 border border-amber-500 text-amber-300 text-center rounded py-0.5 font-black">
+                            <input type="number" v-model.number="surgeThreshold" :disabled="status==='champion_crowned'" @change="onScoreChange()" min="20" max="200" class="w-16 bg-gray-900 border border-amber-500 text-amber-300 text-center rounded py-0.5 font-black">
 
                         </div>
 
@@ -401,7 +402,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                     <td class="p-2 text-center">
 
-                                        <input type="number" v-model.number="gp.score" @change="onManualBaseScoreChange(gp)" class="w-20 bg-gray-950 border border-yellow-700/50 text-yellow-400 text-center rounded py-1 font-black outline-none focus:border-yellow-400">
+                                        <input type="number" v-model.number.lazy="gp.score" @change="onManualBaseScoreChange(gp)" class="w-20 bg-gray-950 border border-yellow-700/50 text-yellow-400 text-center rounded py-1 font-black outline-none focus:border-yellow-400" :disabled="status !== 'setup'">
 
                                     </td>
 
@@ -487,6 +488,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
 
 
+<section v-if="storageError && !isSpectator" role="alert" class="my-3 p-3 rounded-xl bg-red-950 border border-red-500 text-red-200"><strong>{{ storageError }}</strong><button @click="exportBackup" class="ml-3 bg-red-800 rounded p-2">立即備份目前資料</button></section>
 <section v-if="status==='setup' && !isSpectator" class="my-3 p-3 bg-gray-900 rounded-xl border border-gray-700"><h3 class="font-bold">抽籤設定</h3><label class="block"><input type="checkbox" v-model="seedByRating"> 依積分排序種子（單淘汰／雙敗淘汰）</label><label class="block"><input type="checkbox" v-model="clubAvoid"> 小組循環同俱樂部優先迴避</label><textarea v-if="clubAvoid" v-model="clubText" placeholder="每行：選手名稱=俱樂部" class="w-full bg-gray-800 p-2 rounded"></textarea></section>    <!-- Header -->
 
     <div class="flex flex-col items-center justify-center mb-6 border-b border-gray-800 pb-5 relative text-center gap-4 mt-8 md:mt-0">
@@ -511,7 +513,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
             <div v-else-if="tournamentMode === 'random_team_rr'" class="flex items-center justify-center gap-2 mt-3 text-xs md:text-sm">
 
-                <span class="text-teal-300 font-bold bg-teal-950/60 px-3 py-1 rounded-full border border-teal-800/60">🎲 隨機 3v3 分組戰隊</span>
+                <span class="text-teal-300 font-bold bg-teal-950/60 px-3 py-1 rounded-full border border-teal-800/60">🎲 戰隊循環賽</span>
 
                 <span class="text-neon-blue font-bold">➔</span>
 
@@ -537,7 +539,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
             <div v-if="!isSpectator" class="text-emerald-400 text-xs mt-2 font-bold flex items-center justify-center gap-1">
 
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span> 自動存檔、USATT 即時積分與防重複配對已啟動
+                <span class="relative inline-flex rounded-full h-2 w-2" :class="storageError ? 'bg-red-500' : 'bg-emerald-500'"></span> V9.3 · {{ storageStatus }}
 
             </div>
 
@@ -569,7 +571,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
     <section v-if="showStats && !isSpectator" class="analytics-shell analytics-body"><h2 class="font-bold text-cyan-300">選手歷史交手分析</h2><input v-model.trim="statsName" list="statsNames" placeholder="輸入選手名稱" class="bg-gray-800 p-2 rounded my-2"><datalist id="statsNames"><option v-for="p in globalPlayers" :value="p.name"></option></datalist><div class="medal-grid my-4" style="grid-template-columns:repeat(auto-fit,minmax(105px,1fr))"><div v-for="(item,i) in [['勝場',statsTotal.w],['敗場',statsTotal.l],['勝率',statsTotal.w+statsTotal.l?(100*statsTotal.w/(statsTotal.w+statsTotal.l)).toFixed(1)+'%':'—'],['得分',statsTotal.pf],['失分',statsTotal.pa],['分差',statsTotal.pf-statsTotal.pa]]" :key="i" class="medal-card"><small>{{item[0]}}</small><strong style="font-size:25px">{{item[1]}}</strong></div></div><div class="overflow-x-auto"><table class="w-full text-sm text-center mt-3 analytics-stats-table"><thead><tr><th>對手</th><th>勝</th><th>敗</th><th>勝率</th><th>得分</th><th>失分</th><th>分差</th></tr></thead><tbody><tr v-for="r in statsRows" :key="r.name"><td>{{r.name}}</td><td>{{r.w}}</td><td>{{r.l}}</td><td>{{(100*r.w/(r.w+r.l)).toFixed(1)}}%</td><td>{{r.pf}}</td><td>{{r.pa}}</td><td>{{r.pf-r.pa}}</td></tr></tbody></table></div><p class="text-xs text-gray-400 mt-2">包含本屆及已封存賽事、個人與 KOF 個別對戰；不計輪空。舊版未保存的比賽無法補回。</p></section>
 
-    <section v-if="showAudit && !isSpectator" class="analytics-shell analytics-body"><button @click="exportAudit" class="bg-gray-700 p-2 rounded">匯出完整稽核 JSON</button><div class="max-h-48 overflow-auto"><p v-for="(a,i) in audit.slice(-30).reverse()" :key="i">{{a.date}} — {{a.before.status}} → {{a.after.status}} / {{a.after.mode}}</p></div></section>
+    <section v-if="showAudit && !isSpectator" class="analytics-shell analytics-body"><button @click="exportAudit" class="bg-gray-700 p-2 rounded">匯出最近 100 筆稽核 JSON</button><div class="max-h-48 overflow-auto"><p v-for="(a,i) in audit.slice(-30).reverse()" :key="i">{{a.date}} — {{a.before.status}} → {{a.after.status}} / {{a.after.mode}}</p></div></section>
 
 <section v-if="!isSpectator" class="analytics-shell my-6">
 
@@ -941,13 +943,13 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
           <label>組隊方式<select v-model="teamGrouping" @change="configureTeam" :disabled="isSpectator" class="block w-full bg-gray-800 p-2 rounded"><option value="manual">手動</option><option value="random">隨機</option></select></label>
 
-          <label>競賽制度<select v-model="teamFormat" :disabled="isSpectator" class="block w-full bg-gray-800 p-2 rounded"><option value="single">基本單淘汰</option><option value="swiss">雙敗瑞士制（8取4）</option></select></label>
+          <label>競賽制度<select v-model="teamFormat" :disabled="isSpectator" class="block w-full bg-gray-800 p-2 rounded"><option value="single">基本單淘汰</option><option value="swiss">雙敗瑞士制（8取4）</option><option value="rr">全隊循環賽</option></select></label>
 
         </div>
 
         <!-- 3v3 / 2v2 手動戰隊報名區 -->
 
-        <div v-if="['team_3v3', 'team_2v2'].includes(tournamentMode)" class="w-full max-w-3xl">
+        <div v-if="teamEnabled && teamGrouping === 'manual'" class="w-full max-w-3xl">
 
             <div class="flex justify-between items-center border-b border-gray-800 pb-2 mb-4 mt-4">
 
@@ -969,7 +971,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                     <input v-model="newTeamMembers[1]" type="text" placeholder="隊員 2" class="border border-gray-600 bg-gray-950 p-2 rounded-lg flex-1 text-center text-white focus:ring-2 focus:ring-orange-500 outline-none w-full">
 
-                    <input v-if="tournamentMode === 'team_3v3'" v-model="newTeamMembers[2]" type="text" placeholder="隊員 3" class="border border-gray-600 bg-gray-950 p-2 rounded-lg flex-1 text-center text-white focus:ring-2 focus:ring-orange-500 outline-none w-full">
+                    <input v-if="teamSize === 3" v-model="newTeamMembers[2]" type="text" placeholder="隊員 3" class="border border-gray-600 bg-gray-950 p-2 rounded-lg flex-1 text-center text-white focus:ring-2 focus:ring-orange-500 outline-none w-full">
 
                 </div>
 
@@ -999,8 +1001,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
             <div v-if="!isSpectator" class="flex flex-col md:flex-row justify-center gap-3">
 
-                <textarea v-model="newPlayerName" @keyup.enter.exact.prevent="addPlayer" rows="2" placeholder="輸入新選手名稱...
-(支援一次貼上多筆，按 Enter 新增)" class="border border-gray-700 bg-gray-900/80 p-3.5 rounded-xl flex-1 focus:ring-2 focus:ring-neon-blue outline-none text-white text-base shadow-inner resize-y custom-scrollbar text-center md:text-left"></textarea>
+                <textarea v-model="newPlayerName" @keyup.enter.exact.prevent="addPlayer" rows="2" placeholder="輸入新選手名稱...&#10;(支援一次貼上多筆，按 Enter 新增)" class="border border-gray-700 bg-gray-900/80 p-3.5 rounded-xl flex-1 focus:ring-2 focus:ring-neon-blue outline-none text-white text-base shadow-inner resize-y custom-scrollbar text-center md:text-left"></textarea>
 
                 <button @click="addPlayer" class="bg-gradient-to-r from-cyan-600 to-teal-600 text-white px-8 py-3.5 rounded-xl hover:from-cyan-500 hover:to-teal-500 hover:neon-glow-blue transition font-extrabold shadow-lg shrink-0">批量新增</button>
 
@@ -1030,7 +1031,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                 </span>
 
-                <button v-if="!isSpectator" @click="removePlayer(index)" class="text-red-400 hover:text-red-300 font-bold text-xl leading-none">×</button>
+                <button v-if="!isSpectator" @click="removePlayer(index)" class="text-red-400 hover:text-red-300 font-bold text-xl leading-none">&times;</button>
 
             </div>
 
@@ -1052,42 +1053,8 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
             </template>
 
-            <template v-if="['team_3v3', 'team_2v2'].includes(tournamentMode) && players.length < 2">
-
-                <p class="text-red-400 text-sm font-bold my-2">⚠️ 至少需 2 支隊伍方可開始賽事</p>
-
-            </template>
-
-            <template v-else-if="!['team_3v3', 'team_2v2', 'random_team_rr', 'random_team_2v2'].includes(tournamentMode) && players.length < 4">
-
-                <p class="text-red-400 text-sm font-bold my-2">⚠️ 至少需 4 名選手方可開始賽事</p>
-
-            </template>
-
-            <template v-else-if="players.length === 5 && tournamentMode === 'round_robin'">
-
-                <p class="text-amber-400 text-xs font-bold my-2 px-2">⚠️ 5 人不適合分組，建議切換至「⚔️ 超級車輪戰」</p>
-
-            </template>
-
-            <template v-else-if="players.length < 6 && tournamentMode === 'random_team_rr'">
-
-                <p class="text-red-400 text-sm font-bold my-2">⚠️ 隨機 3v3 模式最少需 6 人方可分組</p>
-
-            </template>
-
-            <template v-else-if="players.length < 4 && tournamentMode === 'random_team_2v2'">
-
-                <p class="text-red-400 text-sm font-bold my-2">⚠️ 隨機 2v2 模式最少需 4 人方可分組</p>
-
-            </template>
-
-            <template v-else>
-
-                <button @click="startTournament" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white py-3 rounded-xl font-black text-lg hover:from-emerald-500 hover:to-teal-500 transition shadow-lg neon-glow-blue uppercase tracking-widest">🚀 隨機打亂並開始比賽</button>
-
-            </template>
-
+            <p v-if="startError" class="text-amber-300 text-sm font-bold my-2">{{ startError }}</p>
+            <button @click="startTournament" :disabled="!!startError || isShuffling || !ready" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white py-3 rounded-xl font-black text-lg disabled:opacity-50 disabled:cursor-not-allowed">🚀 隨機打亂並開始比賽</button>
         </div>
 
     </div>
@@ -1164,7 +1131,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                         </div>
 
-                                        <input v-if="!match.isBye && !isSpectator && !match.player1?.isTeam" :disabled="match.roundIndex < currentRound" v-model.number="match.player1Score" @input="onScoreChange(match)" type="number" min="0" max="6" class="w-10 text-center bg-gray-800 text-cyan-300 border border-cyan-700 rounded font-black text-base h-8 outline-none focus:ring-1 focus:ring-cyan-400 transition-all shrink-0">
+                                        <input v-if="!match.isBye && !isSpectator && !match.player1?.isTeam && status !== 'champion_crowned'" :disabled="match.roundIndex < currentRound" v-model.number="match.player1Score" @input="onScoreChange(match)" type="number" min="0" max="6" class="w-10 text-center bg-gray-800 text-cyan-300 border border-cyan-700 rounded font-black text-base h-8 outline-none focus:ring-1 focus:ring-cyan-400 transition-all shrink-0">
 
                                         <span v-else class="text-cyan-400 font-black text-base shrink-0">{{ match.player1Score !== null ? match.player1Score : '-' }}</span>
 
@@ -1186,7 +1153,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                         </div>
 
-                                        <input v-if="!match.isBye && !isSpectator && !match.player1?.isTeam" :disabled="match.roundIndex < currentRound" v-model.number="match.player2Score" @input="onScoreChange(match)" type="number" min="0" max="6" class="w-10 text-center bg-gray-800 text-cyan-300 border border-cyan-700 rounded font-black text-base h-8 outline-none focus:ring-1 focus:ring-cyan-400 transition-all shrink-0">
+                                        <input v-if="!match.isBye && !isSpectator && !match.player1?.isTeam && status !== 'champion_crowned'" :disabled="match.roundIndex < currentRound" v-model.number="match.player2Score" @input="onScoreChange(match)" type="number" min="0" max="6" class="w-10 text-center bg-gray-800 text-cyan-300 border border-cyan-700 rounded font-black text-base h-8 outline-none focus:ring-1 focus:ring-cyan-400 transition-all shrink-0">
 
                                         <span v-else class="text-cyan-400 font-black text-base shrink-0">{{ match.player2Score !== null ? match.player2Score : '-' }}</span>
 
@@ -1336,7 +1303,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                         </div>
 
-                                        <input v-if="!isSpectator" v-model.number="match.player1Score" @input="onScoreChange()" type="number" min="0" max="6" class="w-12 text-center bg-gray-800 border border-gray-700 rounded h-8 outline-none focus:border-neon-gold focus:ring-1 focus:ring-neon-gold text-white font-black transition-all">
+                                        <input v-if="!isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" v-model.number="match.player1Score" @input="onScoreChange()" type="number" min="0" max="6" class="w-12 text-center bg-gray-800 border border-gray-700 rounded h-8 outline-none focus:border-neon-gold focus:ring-1 focus:ring-neon-gold text-white font-black transition-all">
 
                                         <span v-else class="font-black text-lg">{{ match.player1Score !== null ? match.player1Score : '-' }}</span>
 
@@ -1360,7 +1327,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                         </div>
 
-                                        <input v-if="!isSpectator" v-model.number="match.player2Score" @input="onScoreChange()" type="number" min="0" max="6" class="w-12 text-center bg-gray-800 border border-gray-700 rounded h-8 outline-none focus:border-neon-gold focus:ring-1 focus:ring-neon-gold text-white font-black transition-all">
+                                        <input v-if="!isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" v-model.number="match.player2Score" @input="onScoreChange()" type="number" min="0" max="6" class="w-12 text-center bg-gray-800 border border-gray-700 rounded h-8 outline-none focus:border-neon-gold focus:ring-1 focus:ring-neon-gold text-white font-black transition-all">
 
                                         <span v-else class="font-black text-lg">{{ match.player2Score !== null ? match.player2Score : '-' }}</span>
 
@@ -1564,7 +1531,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                     <template v-if="!match.player1?.isTeam">
 
-                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-yellow-500 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-yellow-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
+                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-yellow-500 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-yellow-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
 
                                         <div v-else-if="match.player1Score !== null" class="text-yellow-400 font-black text-xl mt-2">{{ match.player1Score }}</div>
 
@@ -1600,7 +1567,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                     <template v-if="!match.player2?.isTeam">
 
-                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-yellow-500 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-yellow-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
+                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-yellow-500 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-yellow-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
 
                                         <div v-else-if="match.player2Score !== null" class="text-yellow-400 font-black text-xl mt-2">{{ match.player2Score }}</div>
 
@@ -1648,7 +1615,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                         <template v-if="!normalBronzeMatch.player1?.isTeam">
 
-                            <input v-if="normalBronzeMatch.player1 && normalBronzeMatch.player2 && !normalBronzeMatch.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="normalBronzeMatch.player1Score" min="0" max="6" class="border border-slate-400 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-slate-200 text-xl mt-2 focus:ring-2 focus:ring-amber-400 transition-all">
+                            <input v-if="normalBronzeMatch.player1 && normalBronzeMatch.player2 && !normalBronzeMatch.isBye && !isSpectator && status !== 'champion_crowned' && !normalBronzeMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="normalBronzeMatch.player1Score" min="0" max="6" class="border border-slate-400 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-slate-200 text-xl mt-2 focus:ring-2 focus:ring-amber-400 transition-all">
 
                             <div v-else-if="normalBronzeMatch.player1Score !== null" class="text-slate-200 font-black text-xl mt-2">{{ normalBronzeMatch.player1Score }}</div>
 
@@ -1678,7 +1645,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                         <template v-if="!normalBronzeMatch.player2?.isTeam">
 
-                            <input v-if="normalBronzeMatch.player1 && normalBronzeMatch.player2 && !normalBronzeMatch.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="normalBronzeMatch.player2Score" min="0" max="6" class="border border-slate-400 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-slate-200 text-xl mt-2 focus:ring-2 focus:ring-amber-400 transition-all">
+                            <input v-if="normalBronzeMatch.player1 && normalBronzeMatch.player2 && !normalBronzeMatch.isBye && !isSpectator && status !== 'champion_crowned' && !normalBronzeMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="normalBronzeMatch.player2Score" min="0" max="6" class="border border-slate-400 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-slate-200 text-xl mt-2 focus:ring-2 focus:ring-amber-400 transition-all">
 
                             <div v-else-if="normalBronzeMatch.player2Score !== null" class="text-slate-200 font-black text-xl mt-2">{{ normalBronzeMatch.player2Score }}</div>
 
@@ -1752,7 +1719,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                     <template v-if="!match.player1?.isTeam">
 
-                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-purple-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
+                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-purple-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
 
                                         <div v-else-if="match.player1Score !== null" class="text-purple-400 font-black text-xl mt-2">{{ match.player1Score }}</div>
 
@@ -1788,7 +1755,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                     <template v-if="!match.player2?.isTeam">
 
-                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-purple-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
+                                        <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1.5 rounded w-16 text-center font-black outline-none text-purple-400 text-xl mt-2 focus:ring-2 focus:ring-purple-400 transition-all">
 
                                         <div v-else-if="match.player2Score !== null" class="text-purple-400 font-black text-xl mt-2">{{ match.player2Score }}</div>
 
@@ -1870,7 +1837,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                             <template v-if="!match.player1?.isTeam">
 
-                                <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1 rounded w-14 text-center font-black outline-none text-purple-400 text-lg mt-1">
+                                <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1 rounded w-14 text-center font-black outline-none text-purple-400 text-lg mt-1">
 
                                 <div v-else-if="match.player1Score !== null" class="text-purple-400 font-black text-lg mt-1">{{ match.player1Score }}</div>
 
@@ -1906,7 +1873,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                             <template v-if="!match.player2?.isTeam">
 
-                                <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1 rounded w-14 text-center font-black outline-none text-purple-400 text-lg mt-1">
+                                <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="border border-purple-600 bg-gray-900 p-1 rounded w-14 text-center font-black outline-none text-purple-400 text-lg mt-1">
 
                                 <div v-else-if="match.player2Score !== null" class="text-purple-400 font-black text-lg mt-1">{{ match.player2Score }}</div>
 
@@ -2014,7 +1981,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                 </div>
 
-                                <input v-if="gfMatch.player1 && gfMatch.player2 && !isSpectator" @input="onScoreChange()" type="number" v-model.number="gfMatch.player1Score" min="0" max="6" class="border border-yellow-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-yellow-400 text-lg mt-1 focus:ring-2 focus:ring-yellow-400 transition-all">
+                                <input v-if="gfMatch.player1 && gfMatch.player2 && !isSpectator && status !== 'champion_crowned' && !gfMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="gfMatch.player1Score" min="0" max="6" class="border border-yellow-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-yellow-400 text-lg mt-1 focus:ring-2 focus:ring-yellow-400 transition-all">
 
                                 <div v-else-if="gfMatch.player1Score !== null" class="text-yellow-400 font-black text-lg mt-1">{{ gfMatch.player1Score }}</div>
 
@@ -2040,7 +2007,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                 </div>
 
-                                <input v-if="gfMatch.player1 && gfMatch.player2 && !isSpectator" @input="onScoreChange()" type="number" v-model.number="gfMatch.player2Score" min="0" max="6" class="border border-yellow-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-yellow-400 text-lg mt-1 focus:ring-2 focus:ring-yellow-400 transition-all">
+                                <input v-if="gfMatch.player1 && gfMatch.player2 && !isSpectator && status !== 'champion_crowned' && !gfMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="gfMatch.player2Score" min="0" max="6" class="border border-yellow-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-yellow-400 text-lg mt-1 focus:ring-2 focus:ring-yellow-400 transition-all">
 
                                 <div v-else-if="gfMatch.player2Score !== null" class="text-yellow-400 font-black text-lg mt-1">{{ gfMatch.player2Score }}</div>
 
@@ -2070,7 +2037,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                 </div>
 
-                                <input v-if="redemptionBronzeMatch.player1 && redemptionBronzeMatch.player2 && !isSpectator" @input="onScoreChange()" type="number" v-model.number="redemptionBronzeMatch.player1Score" min="0" max="6" class="border border-amber-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-amber-400 text-lg mt-1 focus:ring-2 focus:ring-amber-400 transition-all">
+                                <input v-if="redemptionBronzeMatch.player1 && redemptionBronzeMatch.player2 && !isSpectator && status !== 'champion_crowned' && !redemptionBronzeMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="redemptionBronzeMatch.player1Score" min="0" max="6" class="border border-amber-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-amber-400 text-lg mt-1 focus:ring-2 focus:ring-amber-400 transition-all">
 
                                 <div v-else-if="redemptionBronzeMatch.player1Score !== null" class="text-amber-400 font-black text-lg mt-1">{{ redemptionBronzeMatch.player1Score }}</div>
 
@@ -2094,7 +2061,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                 </div>
 
-                                <input v-if="redemptionBronzeMatch.player1 && redemptionBronzeMatch.player2 && !isSpectator" @input="onScoreChange()" type="number" v-model.number="redemptionBronzeMatch.player2Score" min="0" max="6" class="border border-amber-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-amber-400 text-lg mt-1 focus:ring-2 focus:ring-amber-400 transition-all">
+                                <input v-if="redemptionBronzeMatch.player1 && redemptionBronzeMatch.player2 && !isSpectator && status !== 'champion_crowned' && !redemptionBronzeMatch.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="redemptionBronzeMatch.player2Score" min="0" max="6" class="border border-amber-600 bg-gray-900 p-1 rounded w-16 text-center font-black outline-none text-amber-400 text-lg mt-1 focus:ring-2 focus:ring-amber-400 transition-all">
 
                                 <div v-else-if="redemptionBronzeMatch.player2Score !== null" class="text-amber-400 font-black text-lg mt-1">{{ redemptionBronzeMatch.player2Score }}</div>
 
@@ -2146,7 +2113,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                             </div>
 
-                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-cyan-400 mt-1 h-6 outline-none border border-cyan-700 focus:ring-1 focus:ring-cyan-400 transition-all">
+                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-cyan-400 mt-1 h-6 outline-none border border-cyan-700 focus:ring-1 focus:ring-cyan-400 transition-all">
 
                                             <div v-else-if="match.player1Score !== null" class="text-cyan-400 font-bold text-sm mt-1">{{ match.player1Score }}</div>
 
@@ -2168,7 +2135,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                             </div>
 
-                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-cyan-400 mt-1 h-6 outline-none border border-cyan-700 focus:ring-1 focus:ring-cyan-400 transition-all">
+                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-cyan-400 mt-1 h-6 outline-none border border-cyan-700 focus:ring-1 focus:ring-cyan-400 transition-all">
 
                                             <div v-else-if="match.player2Score !== null" class="text-cyan-400 font-bold text-sm mt-1">{{ match.player2Score }}</div>
 
@@ -2232,7 +2199,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                             </div>
 
-                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-purple-400 mt-1 h-6 outline-none border border-purple-700 focus:ring-1 focus:ring-purple-400 transition-all">
+                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player1Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-purple-400 mt-1 h-6 outline-none border border-purple-700 focus:ring-1 focus:ring-purple-400 transition-all">
 
                                             <div v-else-if="match.player1Score !== null" class="text-purple-400 font-bold text-sm mt-1">{{ match.player1Score }}</div>
 
@@ -2254,7 +2221,7 @@ body,button,input,select,textarea{font-family:system-ui,-apple-system,BlinkMacSy
 
                                             </div>
 
-                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-purple-400 mt-1 h-6 outline-none border border-purple-700 focus:ring-1 focus:ring-purple-400 transition-all">
+                                            <input v-if="match.player1 && match.player2 && !match.isBye && !isSpectator && status !== 'champion_crowned' && !match.player1?.isTeam" @input="onScoreChange()" type="number" v-model.number="match.player2Score" min="0" max="6" class="bg-gray-900 rounded w-10 text-center font-bold text-purple-400 mt-1 h-6 outline-none border border-purple-700 focus:ring-1 focus:ring-purple-400 transition-all">
 
                                             <div v-else-if="match.player2Score !== null" class="text-purple-400 font-bold text-sm mt-1">{{ match.player2Score }}</div>
 
@@ -2925,7 +2892,14 @@ createApp({
     setup() {
 
         const status = ref('setup');
-        const tournamentId = ref('');
+        const ready = ref(false), storageStatus = ref('載入中'), storageError = ref('');
+        const clone = x => JSON.parse(JSON.stringify(x));
+        let idCounter = 0;
+        const uid = (prefix='id') => prefix+'_'+(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+'_'+(++idCounter).toString(36)+'_'+Math.random().toString(36).slice(2));
+        const tournamentId = ref(uid('event'));
+        const validName = n => typeof n==='string' && n.trim() && !['BYE','prototype'].includes(n.trim()) && !Object.prototype.hasOwnProperty.call(Object.prototype,n.trim());
+        const personNames = list => list.flatMap(p=>p.isTeam?(p.members||[]).map(m=>m.name):[p.name]);
+        const makePerson = m => ({id:m.id||uid('p'),name:m.name,isTeam:false,played:0,wins:0,losses:0,totalPoints:0,pointsAgainst:0,advanced:false,eliminated:false,playedOpponents:[],hadBye:false});
 
         const tournamentMode = ref('swiss'); 
 
@@ -2967,33 +2941,14 @@ createApp({
 
 
 
-        const loadGlobalStats = () => {
-            try {
-                const saved = localStorage.getItem('beyblade_global_stats_v1');
-                if (saved) {
-                    const parsed = JSON.parse(saved);
-                    if (Array.isArray(parsed)) globalPlayers.value = parsed;
-                }
-            } catch (e) {
-                console.warn('讀取全域積分失敗，將嘗試從主存檔或 IndexedDB 恢復：', e);
-            }
-        };
-
-        const saveGlobalStats = () => {
-            if (isSpectator.value) return;
-            try {
-                localStorage.setItem('beyblade_global_stats_v1', JSON.stringify(globalPlayers.value));
-            } catch (e) {
-                // 主存檔與 IndexedDB 完整快照也會保存 globalPlayers；不要讓這個相容 key 阻斷賽事操作。
-                console.warn('全域積分 localStorage 寫入失敗，將由完整快照備援：', e);
-            }
-        };
+        const loadGlobalStats = () => { const saved=safeGet('beyblade_global_stats_v1'); if(saved){ const a=JSON.parse(saved); if(Array.isArray(a))globalPlayers.value=a; } };
+        const saveGlobalStats = () => { if(!isSpectator.value) scheduleSave(); };
 
         // 確保選手存在於全局積分榜
 
         const ensureGlobalPlayer = (name) => {
 
-            if (!name || name === 'BYE') return null;
+            if (!validName(name)) return null;
 
             let gp = globalPlayers.value.find(p => p.name === name);
 
@@ -3002,7 +2957,7 @@ createApp({
                 gp = { name: name, score: defaultInitialRating, extreme: 0, over: 0, burst: 0 };
 
                 globalPlayers.value.push(gp);
-
+                gp=globalPlayers.value[globalPlayers.value.length-1];
                 saveGlobalStats();
 
             }
@@ -3146,6 +3101,7 @@ createApp({
         // 手動於全局面板修改分數時，同步更新賽前基準分
 
         const onManualBaseScoreChange = (gp) => {
+            if(!Number.isFinite(gp.score)||gp.score<0){gp.score=Number.isFinite(preTournamentRatings.value[gp.name])?preTournamentRatings.value[gp.name]:defaultInitialRating;alert('請輸入有效的非負積分');}
 
             if (status.value === 'setup' || preTournamentRatings.value[gp.name] !== undefined) {
 
@@ -3163,7 +3119,7 @@ createApp({
 
             const name = newGlobalPlayerName.value.trim();
 
-            if (name && !globalPlayers.value.some(p => p.name === name)) {
+            if (validName(name) && !globalPlayers.value.some(p => p.name === name)) {
 
                 globalPlayers.value.push({ name: name, score: defaultInitialRating, extreme: 0, over: 0, burst: 0 });
 
@@ -3181,7 +3137,7 @@ createApp({
 
         const deleteGlobalPlayer = (name) => {
 
-            if(confirm(`確定要刪除「${name}」的積分資料嗎？這無法復原。`)){
+            if(status.value!=='setup'){alert('比賽進行或結算期間不可刪除選手積分');return;} if(confirm(`確定要刪除「${name}」的積分資料嗎？這無法復原。`)){
 
                 globalPlayers.value = globalPlayers.value.filter(p => p.name !== name);
 
@@ -3221,13 +3177,13 @@ createApp({
 
         const addCommonPlayer = (name) => {
 
-            if (!players.value.some(p => p.name === name)) {
+            if (validName(name) && status.value==='setup' && !isShuffling.value && !(teamEnabled.value&&teamGrouping.value==='manual') && !players.value.some(p => p.name === name)) {
 
                 ensureGlobalPlayer(name);
 
                 players.value.push({
 
-                    id: Date.now() + Math.random(),
+                    id: uid('p'),
 
                     name: name,
 
@@ -3289,121 +3245,57 @@ createApp({
 
         const teamEnabled = ref(false), teamSize = ref(3), teamGrouping = ref('manual'), teamFormat = ref('single');
 
-        const configureTeam = () => { if (players.value.length) { alert('組隊規格變更，請重新報名'); players.value = []; } tournamentMode.value = teamGrouping.value === 'manual' ? (teamSize.value === 3 ? 'team_3v3' : 'team_2v2') : (teamSize.value === 3 ? 'random_team_rr' : 'random_team_2v2'); };
-
-        const selectTeam = () => { if (isSpectator.value || teamEnabled.value) return; teamEnabled.value = true; configureTeam(); };
-
-        const selectIndividual = () => { if (teamEnabled.value) { players.value = []; teamEnabled.value = false; } };
-
-        const restoreTeamRoster = () => { if (!teamEnabled.value) return; if (teamGrouping.value === 'random' && players.value.some(p=>p.isTeam)) players.value = players.value.flatMap(p=>p.members.map(m=>({...m,isTeam:false,played:0,wins:0,losses:0,totalPoints:0,pointsAgainst:0,advanced:false,eliminated:false,playedOpponents:[],hadBye:false}))); tournamentMode.value = teamGrouping.value === 'manual' ? (teamSize.value === 3 ? 'team_3v3' : 'team_2v2') : (teamSize.value === 3 ? 'random_team_rr' : 'random_team_2v2'); };
+        const setupMode = () => teamGrouping.value==='manual' ? (teamSize.value===3?'team_3v3':'team_2v2') : (teamSize.value===3?'random_team_rr':'random_team_2v2');
+        const configureTeam = () => {
+            if(status.value!=='setup' || isShuffling.value)return;
+            // Preserve an existing individual roster when switching to random grouping.
+            if(teamGrouping.value==='random' && players.value.some(p=>p.isTeam)) players.value=players.value.flatMap(p=>p.isTeam?p.members.map(makePerson):[p]);
+            if(teamGrouping.value==='manual' && players.value.some(p=>!p.isTeam)){
+                teamGrouping.value='random';
+                alert('已保留現有個人名單並選用隨機組隊；如需手動組隊，請先匯出備份再清空名單。');
+            }
+            if(teamGrouping.value==='manual' && players.value.some(p=>p.members?.length!==teamSize.value)){
+                teamSize.value=players.value[0].members.length;
+                alert('已保留原隊伍規格；請先處理現有隊伍再更改人數。');
+            }
+            tournamentMode.value=setupMode();
+        };
+        const selectTeam = () => { if(isSpectator.value||teamEnabled.value||isShuffling.value)return; teamEnabled.value=true; if(players.value.length)teamGrouping.value='random'; configureTeam(); };
+        const selectIndividual = () => { if(isShuffling.value)return; if(teamEnabled.value){players.value=players.value.flatMap(p=>p.isTeam?p.members.map(makePerson):[p]);teamEnabled.value=false;} };
+        const restoreTeamRoster = () => { if(!teamEnabled.value)return;if(teamGrouping.value==='random')players.value=players.value.flatMap(p=>p.isTeam?p.members.map(makePerson):[p]);tournamentMode.value=setupMode(); };
 
         const bonusLedger = ref({});
 
         const history = ref([]), undoStack = ref([]), searchName = ref('');
 
-        const rememberState = () => {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw && undoStack.value.at(-1) !== raw) {
-                    undoStack.value.push(raw);
-                    if (undoStack.value.length > 30) undoStack.value.shift();
-                }
-            } catch (e) {
-                console.warn('無法讀取復原用的上一筆存檔：', e);
-            }
-        };
-
-        const undoLast=()=>{if(!undoStack.value.length||!confirm("復原上一筆賽事操作？"))return;const data=JSON.parse(undoStack.value.pop());globalPlayers.value=data.globalPlayers;active3v3Match.value=null;loadFromStateObject(data);saveGlobalStats();};
-
-        const HISTORY_KEY = 'beyblade_history_v1';
-        const AUDIT_KEY = 'beyblade_audit_v8';
-
-        const archiveTournament = () => {
-            if (status.value !== 'champion_crowned') return;
-
-            try {
-                if (!tournamentId.value) {
-                    tournamentId.value = `restored-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-                }
-
-                // 從目前 Vue 狀態封存，避免 localStorage 寫入失敗時誤用上一份舊存檔。
-                const state = buildStateSnapshot();
-                const existingIndex = history.value.findIndex(h => h.tournamentId === tournamentId.value);
-                const oldEntry = existingIndex >= 0 ? history.value[existingIndex] : null;
-                const entry = {
-                    tournamentId: tournamentId.value,
-                    date: oldEntry?.date || new Date().toISOString(),
-                    state
-                };
-
-                // 同一屆重複封存時更新紀錄，不重複增加生涯獎牌次數。
-                if (existingIndex >= 0) history.value.splice(existingIndex, 1, entry);
-                else history.value.push(entry);
-
-                queueIndexedDBSnapshot(buildFullBackupPackage(), true).catch(error => {
-                    console.warn('歷屆紀錄 IndexedDB 備援寫入失敗，嘗試保留舊式本機紀錄：', error);
-                    try {
-                        localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value));
-                    } catch (storageError) {
-                        console.error('IndexedDB 與 localStorage 都無法保存歷屆紀錄：', storageError);
-                        alert('歷屆紀錄無法寫入本機儲存。請立即匯出完整 JSON 備份，並先不要關閉此頁。');
-                    }
-                });
-            } catch (e) {
-                console.error('歷屆賽事封存失敗：', e);
-                alert('歷屆賽事封存失敗。請先使用「備份資料 JSON」匯出完整備份。');
-            }
+        const rememberState=()=>{}; // snapshots are recorded only after a unique state change
+        const undoLast=()=>{if(!undoStack.value.length||!confirm('復原上一筆操作（包含積分、獎勵與歷史）？'))return; const previous=undoStack.value.pop(); active3v3Match.value=null; restoreEnvelope(clone(previous)); lastSnapshot=null;lastStateText='';saveToLocalStorage();};
+        const archiveTournament=()=>{
+            if(status.value!=='champion_crowned')return;
+            const state=clone(buildState());
+            for(const m of extractMatches(state)){for(const k of ['player1','player2'])if(m[k]){const p=m[k];m[k]={id:p.id,name:p.name,isTeam:!!p.isTeam,...(p.isTeam?{members:p.members.map(x=>({id:x.id,name:x.name}))}:{})};}}
+            // Retain the complete result plus per-event ID; update rather than append when awards are issued.
+            const idx=history.value.findIndex(h=>h.state?.tournamentId===state.tournamentId);
+            const entry={date:idx>=0?history.value[idx].date:new Date().toISOString(),state};
+            if(idx>=0)history.value.splice(idx,1,entry);else history.value.push(entry);
         };
 
         const exportHistory=()=>downloadFile("beyblade-history.json",JSON.stringify(history.value,null,2),"application/json");
 
         const showStats=ref(false), statsName=ref(''), audit=ref([]), showAudit=ref(false);
 
-        const readAudit = () => {
-            try {
-                const parsed = JSON.parse(localStorage.getItem(AUDIT_KEY) || '[]');
-                audit.value = Array.isArray(parsed) ? parsed.slice(-200) : [];
-            } catch (e) {
-                console.warn('讀取操作稽核失敗：', e);
-                audit.value = [];
-            }
-        };
-
-        const recordAudit = (before, after) => {
-            if (!before || before === after) return;
-            try {
-                const a = JSON.parse(before);
-                const b = JSON.parse(after);
-                const compact = x => ({
-                    status: x.status,
-                    mode: x.tournamentMode,
-                    round: x.currentRound,
-                    players: x.players?.map(p => p.name),
-                    ratings: x.globalPlayers,
-                    matches: extractMatches(x).map(m => [
-                        m.id, m.player1?.name, m.player2?.name,
-                        m.player1Score, m.player2Score, m.subMatches
-                    ])
-                });
-                const oldState = compact(a);
-                const newState = compact(b);
-                if (JSON.stringify(oldState) === JSON.stringify(newState)) return;
-
-                audit.value.push({
-                    date: new Date().toISOString(),
-                    before: oldState,
-                    after: newState
-                });
-                // 稽核紀錄只保留最近 200 筆，避免無限制占用手機儲存配額。
-                if (audit.value.length > 200) audit.value.splice(0, audit.value.length - 200);
-            } catch (e) {
-                console.warn('建立操作稽核紀錄失敗：', e);
-            }
-        };
+        const AUDIT_MAX=100;
+        const trimAudit = entries => (Array.isArray(entries)?entries:[]).slice(-AUDIT_MAX).filter(x=>x?.before&&x?.after).map(x=>({date:x.date,before:{status:x.before.status,mode:x.before.mode,round:x.before.round},after:{status:x.after.status,mode:x.after.mode,round:x.after.round},changes:Array.isArray(x.changes)?x.changes.slice(0,20):[]}));
+        const readAudit=()=>{try{audit.value=trimAudit(JSON.parse(safeGet('beyblade_audit_v8')||'[]'));}catch(e){audit.value=[];}};
+        const recordAudit=(a,b)=>{if(!a)return;const compact=x=>({status:x.status,mode:x.tournamentMode,round:x.currentRound});
+            const old=new Map(extractMatches(a).map(m=>[m.id,[m.player1Score,m.player2Score,m.subMatches?.length||0]]));
+            const changed=extractMatches(b).filter(m=>JSON.stringify(old.get(m.id))!==JSON.stringify([m.player1Score,m.player2Score,m.subMatches?.length||0])).slice(0,20).map(m=>({id:m.id,score:[m.player1Score,m.player2Score],bouts:m.subMatches?.length||0}));
+            if(!changed.length&&JSON.stringify(compact(a))===JSON.stringify(compact(b))&&a.placementBonusApplied===b.placementBonusApplied&&JSON.stringify(a.players.map(p=>p.id))===JSON.stringify(b.players.map(p=>p.id)))return;
+            audit.value=trimAudit([...audit.value,{date:new Date().toISOString(),before:compact(a),after:compact(b),changes:changed}]);};
 
         const extractMatches=x=>[...(x.allSwissMatches||[]),...(x.rrGroups||[]).flatMap(g=>g.matches||[]),...(x.bracketMatches||[]).flat(),...(x.wbMatches||[]).flat(),...(x.lbMatches||[]).flat(),x.normalBronzeMatch,x.gfMatch,x.redemptionBronzeMatch].filter(Boolean);
 
-        const statsRows=computed(()=>{const states=history.value.map(h=>h.state);if(status.value!=='setup')states.push({allSwissMatches:allSwissMatches.value,rrGroups:rrGroups.value,bracketMatches:bracketMatches.value,wbMatches:wbMatches.value,lbMatches:lbMatches.value,normalBronzeMatch:normalBronzeMatch.value,gfMatch:gfMatch.value,redemptionBronzeMatch:redemptionBronzeMatch.value});const map=new Map();const add=(a,b,x,y)=>{if(!a||!b||!validScore(x,y)||a===b)return;let other=a===statsName.value?b:b===statsName.value?a:null;if(!other)return;if(b===statsName.value)[x,y]=[y,x];let r=map.get(other)||{name:other,w:0,l:0,pf:0,pa:0};r.w+=+(x>y);r.l+=+(x<y);r.pf+=x;r.pa+=y;map.set(other,r);};for(const state of states)for(const m of extractMatches(state)){if(m.isBye)continue;if(m.player1?.isTeam){for(const sub of m.subMatches||[])add(sub.t1Player,sub.t2Player,sub.t1Score,sub.t2Score);}else add(m.player1?.name,m.player2?.name,m.player1Score,m.player2Score);}return [...map.values()].sort((a,b)=>b.w+b.l-a.w-a.l);});
+        const statsRows=computed(()=>{const states=history.value.map(h=>h.state);if(status.value!=='setup'&&!history.value.some(h=>h.state?.tournamentId===tournamentId.value))states.push({allSwissMatches:allSwissMatches.value,rrGroups:rrGroups.value,bracketMatches:bracketMatches.value,wbMatches:wbMatches.value,lbMatches:lbMatches.value,normalBronzeMatch:normalBronzeMatch.value,gfMatch:gfMatch.value,redemptionBronzeMatch:redemptionBronzeMatch.value});const map=new Map();const add=(a,b,x,y)=>{if(!a||!b||!validScore(x,y)||a===b)return;let other=a===statsName.value?b:b===statsName.value?a:null;if(!other)return;if(b===statsName.value)[x,y]=[y,x];let r=map.get(other)||{name:other,w:0,l:0,pf:0,pa:0};r.w+=+(x>y);r.l+=+(x<y);r.pf+=x;r.pa+=y;map.set(other,r);};for(const state of states)for(const m of extractMatches(state)){if(m.isBye)continue;if(m.player1?.isTeam){for(const sub of m.subMatches||[])add(sub.t1Player,sub.t2Player,sub.t1Score,sub.t2Score);}else add(m.player1?.name,m.player2?.name,m.player1Score,m.player2Score);}return [...map.values()].sort((a,b)=>b.w+b.l-a.w-a.l);});
 
         const showCareer=ref(false), careerPeriod=ref('all'), seedByRating=ref(false), clubAvoid=ref(false), clubText=ref('');
 
@@ -3585,7 +3477,7 @@ createApp({
 
             const n = players.value.length;
 
-            if (teamEnabled.value && status.value === 'setup') { const teams = teamGrouping.value === 'random' ? n / teamSize.value : n; return teamFormat.value === 'swiss' ? '8 隊／14 場（含季軍戰）' : Number.isInteger(teams) && teams >= 2 ? `${teams} 隊／${teams-1+(teams>=4?1:0)} 場（預估）` : '請補齊隊員'; }
+            if (teamEnabled.value && status.value === 'setup') { const teams = teamGrouping.value === 'random' ? n / teamSize.value : n; return teamFormat.value === 'swiss' ? '8 隊／14 場（含季軍戰）' : teamFormat.value==='rr'&&Number.isInteger(teams)&&teams>=2?`${teams} 隊／${teams*(teams-1)/2} 場`: Number.isInteger(teams) && teams >= 2 ? `${teams} 隊／${teams-1+(teams>=4?1:0)} 場（預估）` : '請補齊隊員'; }
 
             if (n < 2) return '-';
 
@@ -3679,9 +3571,7 @@ createApp({
 
         const onScoreChange = (changedMatch = null) => {
 
-            if(isSpectator.value)return;
-
-            if(status.value!=="setup")rememberState();
+            if(isSpectator.value || status.value==='champion_crowned')return;
 
             if (changedMatch && changedMatch.roundIndex && tournamentMode.value === 'swiss') {
 
@@ -3698,8 +3588,6 @@ createApp({
                 }
 
             }
-
-            recalculateAllStats();
 
             if (bracketMatches.value.length > 0) updateBracketAdvancements();
 
@@ -3747,7 +3635,7 @@ createApp({
 
                 p.hadBye = false;
 
-                if (tournamentMode.value === 'swiss') { p.advanced = false; p.eliminated = false; }
+                if (tournamentMode.value === 'swiss' && !bracketMatches.value.length) { p.advanced = false; p.eliminated = false; }
 
             });
 
@@ -3843,7 +3731,7 @@ createApp({
 
                     }
 
-                } else if (m.isBye && typeof m.player1Score === 'number' && tournamentMode.value === 'swiss') {
+                } else if (m.isBye && m.player1 && m.roundIndex && typeof m.player1Score === 'number' && tournamentMode.value === 'swiss') {
 
                     m.player1.played++; m.player1.wins++; m.player1.totalPoints += m.player1Score;
 
@@ -3865,14 +3753,12 @@ createApp({
 
             lbMatches.value.forEach(r => r.forEach(processMatch));
 
+            if(gfMatch.value) processMatch(gfMatch.value);
             if(redemptionBronzeMatch.value) processMatch(redemptionBronzeMatch.value);
 
-            if(gfMatch.value) processMatch(gfMatch.value);
 
 
-
-            if (tournamentMode.value === 'swiss') {
-
+            if (tournamentMode.value === 'swiss' && !bracketMatches.value.length) {
                 players.value.forEach(p => {
 
                     if (p.wins >= targetWins.value) p.advanced = true;
@@ -4352,115 +4238,48 @@ createApp({
 
 
         const updateFinalChampions = () => {
-
-            if (tournamentMode.value === 'redemption') {
-
-                const resetNeeded=gfMatch.value.player2Score>gfMatch.value.player1Score; const final=resetNeeded?redemptionBronzeMatch.value:gfMatch.value;
-
-                finalChampion.value=getWinnerInfo(final).p; finalRunnerUp.value=getLoserInfo(final).p;
-
-                finalThird.value=getLoserInfo(lbMatches.value.at(-1)?.[0]).p; finalFourth.value=getLoserInfo(lbMatches.value.at(-2)?.[0]).p;
-
-            } else if (['champion_crowned', 'bracket'].includes(status.value)) {
-
-                const gf = bracketMatches.value[bracketMatches.value.length - 1][0];
-
-                finalChampion.value = getWinnerInfo(gf).p; finalRunnerUp.value = getLoserInfo(gf).p;
-
-                if (normalBronzeMatch.value) { finalThird.value = getWinnerInfo(normalBronzeMatch.value).p; finalFourth.value = getLoserInfo(normalBronzeMatch.value).p; }
-
-            } else if (['random_team_rr', 'round_robin', 'super_round_robin'].includes(tournamentMode.value)) {
-
-                const ranked = sortedPlayers.value;
-
-                finalChampion.value = ranked[0] || null; finalRunnerUp.value = ranked[1] || null;
-
-                finalThird.value = ranked[2] || null; finalFourth.value = ranked[3] || null;
-
+            finalChampion.value=finalRunnerUp.value=finalThird.value=finalFourth.value=null;
+            if(tournamentMode.value==='redemption'){
+                const final=gfMatch.value?.player2Score>gfMatch.value?.player1Score?redemptionBronzeMatch.value:gfMatch.value;
+                finalChampion.value=getWinnerInfo(final).p;finalRunnerUp.value=getLoserInfo(final).p;
+                finalThird.value=getLoserInfo(lbMatches.value.at(-1)?.[0]).p;finalFourth.value=getLoserInfo(lbMatches.value.at(-2)?.[0]).p;
+            } else if(bracketMatches.value.length){
+                const final=bracketMatches.value.at(-1)[0];
+                finalChampion.value=getWinnerInfo(final).p;finalRunnerUp.value=getLoserInfo(final).p;
+                finalThird.value=getWinnerInfo(normalBronzeMatch.value).p;finalFourth.value=getLoserInfo(normalBronzeMatch.value).p;
+            } else if(tournamentMode.value==='random_team_rr'){
+                [finalChampion.value,finalRunnerUp.value,finalThird.value,finalFourth.value]=[0,1,2,3].map(i=>sortedPlayers.value[i]||null);
             }
-
         };
-
-
-
-        // 最終結算時另外增加名次獎勵積分寫入總榜
-
+        const rankOf = p => { const ranks=[finalChampion.value,finalRunnerUp.value,finalThird.value,finalFourth.value];const i=ranks.findIndex(x=>x&&String(x.id)===String(p.id)&&x.name===p.name);return i<0?5:i+1; };
         const syncToGlobalStats = () => {
-
-            if (status.value !== "champion_crowned" || isSpectator.value) return;
-
-            if (placementBonusApplied.value) {
-
-                alert('本屆賽事已經發放過最終名次獎勵積分！');
-
-                return;
-
+            if(status.value!=='champion_crowned'||isSpectator.value||!ready.value)return;
+            if(placementBonusApplied.value){alert('本屆賽事已發放過名次獎勵');return;}
+            const getRanks=()=>[finalChampion.value,finalRunnerUp.value,finalThird.value,finalFourth.value].filter(Boolean);
+            const names=personNames(players.value);
+            const expected=Math.min(bracketMatches.value.length?bracketMatches.value[0].flatMap(m=>[m.player1,m.player2]).filter(Boolean).length:players.value.length,4);
+            const validRanks=r=>r.length===expected&&new Set(r.map(p=>p.id)).size===r.length&&r.every(p=>players.value.some(q=>q.id===p.id&&q.name===p.name));
+            // A stale/duplicated legacy podium can be rebuilt from completed matches, not from array order.
+            if(!validRanks(getRanks())&&(allBracketMatchesScored.value||canProgressRedemption.value||(tournamentMode.value==='random_team_rr'&&allRRMatchesScored.value)))updateFinalChampions();
+            if(!validRanks(getRanks())||names.some(n=>!validName(n))||new Set(names).size!==names.length){
+                alert('名次或名單衝突：尚未發放任何獎勵。請核對名次或匯出備份後修復。');return;
             }
-
-            if(confirm('確定要另外增加本次名次獎勵積分（冠+50 / 亞+30 / 季+20 / 殿+10 / 參賽+2）寫入總榜嗎？')) {
-
-                finalPlayerStats.value.forEach((p, index) => {
-
-                    const assignBonus = (name, pts) => {
-
-                        let gPlayer = ensureGlobalPlayer(name);
-
-                        if (gPlayer) { gPlayer.score += pts; bonusLedger.value[name]=(bonusLedger.value[name]||0)+pts; }
-
-                        if (preTournamentRatings.value[name] !== undefined) {
-
-                            // 同步保留於最終總分
-
-                        }
-
-                    };
-
-
-
-                    let pointsToAdd = 2; // 參加獎
-
-                    if (index === 0) pointsToAdd = 50;
-
-                    else if (index === 1) pointsToAdd = 30;
-
-                    else if (index === 2) pointsToAdd = 20;
-
-                    else if (index === 3) pointsToAdd = 10;
-
-
-
-                    if (p.isTeam && p.members) {
-
-                        p.members.forEach(m => assignBonus(m.name, pointsToAdd));
-
-                    } else {
-
-                        assignBonus(p.name, pointsToAdd);
-
-                    }
-
-                });
-
-                placementBonusApplied.value = true;
-
-                saveGlobalStats();
-
-                saveToLocalStorage();
-                archiveTournament();
-
-                alert('已成功發放最終名次獎勵積分並寫入總榜！');
-
-            }
-
+            const award=Object.create(null);
+            for(const p of players.value){const points=[50,30,20,10,2][rankOf(p)-1];for(const n of personNames([p]))award[n]=points;}
+            const prior=bonusLedger.value||{};
+            if(Object.entries(prior).some(([n,v])=>!Object.prototype.hasOwnProperty.call(award,n)||!Number.isFinite(v)||v<0||!globalPlayers.value.some(p=>p.name===n))){alert('舊版獎勵清單無法核對，尚未發放。請先匯出完整備份。');return;}
+            if(!confirm(Object.keys(prior).length?'偵測到舊版部分獎勵紀錄，將依正式排名補發差額（不重複加分）。確定？':'確定增加冠+50 / 亞+30 / 季+20 / 殿+10 / 其餘參賽+2？'))return;
+            // Compute all new ratings and subtract any recorded legacy partial award first.
+            const next=clone(globalPlayers.value);
+            for(const [name,points] of Object.entries(award)){let gp=next.find(p=>p.name===name);if(!gp){gp={name,score:defaultInitialRating,extreme:0,over:0,burst:0};next.push(gp);}if(!Number.isFinite(gp.score)){alert('積分異常：未發放任何獎勵');return;}gp.score+=points-(prior[name]||0);}
+            globalPlayers.value=next;bonusLedger.value=award;placementBonusApplied.value=true;archiveTournament();saveToLocalStorage();
         };
-
-
 
         const addPlayer = () => {
 
-            if (!newPlayerName.value.trim()) return;
+            if (!newPlayerName.value.trim() || isShuffling.value || status.value!=='setup' || (teamEnabled.value&&teamGrouping.value==='manual')) return;
 
-            const names = newPlayerName.value.split(/[\n,，、\t]+/).map(n => n.trim()).filter(n => n !== '');
+            const names = newPlayerName.value.split(/[\n,，、\t]+/).map(n => n.trim()).filter(validName);
 
             [...new Set(names)].filter(name => !players.value.some(p=>p.name===name)).forEach(name => {
 
@@ -4468,7 +4287,7 @@ createApp({
 
                 players.value.push({
 
-                    id: Date.now() + Math.random(),
+                    id: uid('p'),
 
                     name: name,
 
@@ -4492,7 +4311,7 @@ createApp({
 
         const addTeam = () => {
 
-            const requiredMembers = tournamentMode.value === 'team_3v3' ? 3 : 2;
+            if(isShuffling.value||status.value!=='setup'||!teamEnabled.value||teamGrouping.value!=='manual')return; const requiredMembers = teamSize.value;
 
             const currentMembers = newTeamMembers.value.slice(0, requiredMembers);
 
@@ -4500,15 +4319,15 @@ createApp({
 
             if (players.value.some(p=>p.name===newPlayerName.value.trim()) || new Set(currentMembers.map(m=>m.trim())).size !== requiredMembers || players.value.some(p=>p.members?.some(m=>currentMembers.map(x=>x.trim()).includes(m.name)))) { alert('隊名或隊員重複'); return; }
 
-            if (newPlayerName.value.trim() && currentMembers.every(m => m.trim() !== '')) {
+            if (validName(newPlayerName.value.trim()) && currentMembers.every(m => validName(m.trim()))) {
 
                 currentMembers.forEach(m => ensureGlobalPlayer(m.trim()));
 
                 players.value.push({
 
-                    id: Date.now() + Math.random(), name: newPlayerName.value.trim(), isTeam: true,
+                    id: uid('p'), name: newPlayerName.value.trim(), isTeam: true,
 
-                    members: currentMembers.map(m => ({ id: Date.now()+Math.random(), name: m.trim(), alive: true })),
+                    members: currentMembers.map(m => ({ id: uid('member'), name: m.trim(), alive: true })),
 
                     played: 0, wins: 0, losses: 0, totalPoints: 0, pointsAgainst: 0, advanced: false, eliminated: false,
 
@@ -4526,140 +4345,57 @@ createApp({
 
 
 
-        const removePlayer = (index) => players.value.splice(index, 1);
+        const removePlayer = index => {if(status.value==='setup'&&!isShuffling.value)players.value.splice(index,1);};
 
-        const clearPlayerList = () => { if (confirm('確定要清空所有名單嗎？')) { players.value = []; saveToLocalStorage(); } };
+        const clearPlayerList = () => { if (status.value==='setup'&&!isShuffling.value&&confirm('確定要清空所有名單嗎？')) { players.value = []; saveToLocalStorage(); } };
 
 
 
-        const executeStartTournament = () => {
-            tournamentId.value = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-            if (teamEnabled.value) {
-
-                if (teamGrouping.value === 'random') {
-
-                    const pool = [...players.value]; for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]];}
-
-                    players.value = Array.from({length:pool.length/teamSize.value},(_,i)=>({id:'team_'+Date.now()+'_'+i,name:`隨機戰隊 ${i+1}`,isTeam:true,members:pool.slice(i*teamSize.value,(i+1)*teamSize.value).map(m=>({id:m.id,name:m.name,alive:true})),played:0,wins:0,losses:0,totalPoints:0,pointsAgainst:0,advanced:false,eliminated:false,playedOpponents:[],hadBye:false}));
-
+        const startError = computed(()=>{
+            const list=players.value, names=personNames(list);
+            if(list.some(p=>!validName(p.name))||names.some(n=>!validName(n))||new Set(names).size!==names.length||new Set(list.map(p=>p.id)).size!==list.length)return '名單含重複或無效的選手資料';
+            if(!teamEnabled.value)return list.length<4||list.some(p=>p.isTeam)?'至少需 4 名個人選手': '';
+            const size=teamSize.value, random=teamGrouping.value==='random';
+            if(![2,3].includes(size))return '戰隊規格無效';
+            if(random&&list.some(p=>p.isTeam))return '隨機組隊須使用個人名單';
+            if(!random&&list.some(p=>!p.isTeam||p.members?.length!==size))return '手動戰隊須填滿每隊人數';
+            if(random&&list.length%size)return `目前 ${list.length} 人，無法平均分成 ${size} 人隊伍；請增減 ${size-list.length%size}／${list.length%size} 人`;
+            const count=random?list.length/size:list.length;
+            if(teamFormat.value==='swiss'&&count!==8)return `雙敗瑞士制須 8 隊（${size*8} 人）`;
+            return count<2?'至少需要 2 支完整戰隊':'';
+        });
+        const shuffle = pool => {for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}return pool;};
+        const executeStartTournament=()=>{
+            if(status.value!=='setup'||startError.value)return false;
+            const previous=clone(buildState());
+            try{
+                tournamentId.value=uid('event');
+                if(teamEnabled.value){
+                    if(teamGrouping.value==='random'){
+                        const pool=shuffle([...players.value]), size=teamSize.value;
+                        const teams=Array.from({length:pool.length/size},(_,i)=>({...makePerson({id:uid('team'),name:`隨機戰隊 ${i+1}`}),isTeam:true,members:pool.slice(i*size,(i+1)*size).map(m=>({id:m.id,name:m.name,alive:true}))}));
+                        if(personNames(teams).length!==pool.length||new Set(personNames(teams)).size!==pool.length)throw Error('組隊人數核對失敗');
+                        players.value=teams;
+                    }
+                    tournamentMode.value=teamFormat.value==='swiss'?'swiss':teamFormat.value==='rr'?'random_team_rr':teamSize.value===3?'team_3v3':'team_2v2';
                 }
-
-                tournamentMode.value = teamFormat.value === 'swiss' ? 'swiss' : (teamSize.value===3?'team_3v3':'team_2v2');
-
-            }
-
-            // 開賽前紀錄所有選手的「賽前基準積分」以供暴衝機制與即時增減運算
-
-            initPreTournamentRatings();
-
-
-
-            if (['random_team_rr', 'random_team_2v2'].includes(tournamentMode.value)) {
-
-                let shuffled = [...players.value];
-
-                for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
-
-
-
-                const divider = tournamentMode.value === 'random_team_rr' ? 3 : 2;
-
-                let numTeams = Math.max(2, Math.ceil(shuffled.length / divider));
-
-                let generatedTeams = Array.from({length: numTeams}, (_, i) => ({
-
-                    id: 'rt_' + Date.now() + '_' + i, name: `隨機戰隊 ${String.fromCharCode(65+i)}`, isTeam: true, members: [],
-
-                    played: 0, wins: 0, losses: 0, totalPoints: 0, pointsAgainst: 0, advanced: false, eliminated: false,
-
-                    playedOpponents: [], hadBye: false
-
-                }));
-
-
-
-                shuffled.forEach((p, idx) => { generatedTeams[idx % numTeams].members.push({ id: p.id, name: p.name, alive: true }); });
-
-                players.value = generatedTeams;
-
-
-
-                status.value = 'playing'; 
-
-                if (tournamentMode.value === 'random_team_rr') generateRoundRobin();
-
-                else initSingleEliminationBracket();
-
-
-
-                saveToLocalStorage(); return;
-
-            }
-
-
-
-            status.value = 'playing';
-
-            for (let i = players.value.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const temp = players.value[i]; players.value[i] = players.value[j]; players.value[j] = temp; }
-
-
-
-            if (tournamentMode.value === 'swiss') { currentRound.value = 1; allSwissMatches.value = []; generateMatchesForRound(1); } 
-
-            else if (['round_robin', 'super_round_robin'].includes(tournamentMode.value)) { tournamentMode.value === 'round_robin' ? generateRoundRobin() : generateSuperRoundRobin(); } 
-
-            else if (tournamentMode.value === 'redemption') { initRedemptionBracket(); }
-
-            else if (['single_elimination', 'team_3v3', 'team_2v2'].includes(tournamentMode.value)) { initSingleEliminationBracket(); }
-
-            saveToLocalStorage();
-
+                initPreTournamentRatings();status.value='playing';players.value=shuffle([...players.value]);
+                if(tournamentMode.value==='swiss'){currentRound.value=1;allSwissMatches.value=[];generateMatchesForRound(1);}
+                else if(['round_robin','random_team_rr'].includes(tournamentMode.value))generateRoundRobin();
+                else if(tournamentMode.value==='super_round_robin')generateSuperRoundRobin();
+                else if(tournamentMode.value==='redemption')initRedemptionBracket();
+                else if(['single_elimination','team_3v3','team_2v2','random_team_2v2'].includes(tournamentMode.value))initSingleEliminationBracket();
+                else throw Error('未知賽制');
+                saveToLocalStorage();return true;
+            }catch(e){console.error(e);loadFromStateObject(previous);alert('分組失敗，已保留原始名單：'+e.message);return false;}
         };
-
-
-
-        const startTournament = () => {
-
-            if (isSpectator.value || isShuffling.value || status.value !== 'setup') return;
-
-            if (teamEnabled.value) { const n=players.value.length; const count=teamGrouping.value==='random'?n/teamSize.value:n; if (!Number.isInteger(count)||count<2||(teamFormat.value==='swiss'&&count!==8)||players.value.some(p=>teamGrouping.value==='manual'?(!p.isTeam||p.members?.length!==teamSize.value):p.isTeam)) { alert('請確認完整隊伍；雙敗瑞士制限定8隊'); return; } }
-
-            else if(players.value.length<4 || players.value.some(p=>p.isTeam)) { alert('請確認個人報名名單'); return; }
-
-            if (['random_team_rr', 'random_team_2v2'].includes(tournamentMode.value)) {
-
-                const requiredSize = tournamentMode.value === 'random_team_rr' ? 6 : 4;
-
-                if (players.value.length < requiredSize) { alert(`最少需要 ${requiredSize} 名選手才能產生 2 支戰隊進行比賽！`); return; }
-
-            }
-
-
-
-            isShuffling.value = true;
-
-            let shuffleInterval = setInterval(() => {
-
-                shufflingNames.value = [...players.value].sort(() => 0.5 - Math.random()).map(p => p.name).slice(0, 12);
-
-            }, 120);
-
-
-
-            setTimeout(() => {
-
-                clearInterval(shuffleInterval);
-
-                isShuffling.value = false;
-
-                executeStartTournament();
-
-            }, 1500);
-
+        const startTournament=()=>{
+            if(!ready.value||isSpectator.value||isShuffling.value||status.value!=='setup')return;
+            if(startError.value){alert(startError.value);return;}
+            isShuffling.value=true;
+            shufflingNames.value=shuffle([...players.value]).map(p=>p.name).slice(0,12);
+            const timer=setTimeout(()=>{try{if(!startError.value)executeStartTournament();else alert(startError.value);}finally{isShuffling.value=false;}},450);
         };
-
-
 
         // ★★★ 檢查兩位選手是否曾經對戰過 ★★★
 
@@ -4757,7 +4493,7 @@ createApp({
 
 
 
-            const backtrack = () => {
+            let attempts=0; const backtrack = () => { if(++attempts>50000)return false;
 
                 const firstIdx = used.findIndex(u => !u);
 
@@ -4851,7 +4587,7 @@ createApp({
 
                 allSwissMatches.value.push({
 
-                    id: 'm_' + Date.now() + Math.random(),
+                    id: uid('match'),
 
                     roundIndex: rIndex,
 
@@ -4881,7 +4617,7 @@ createApp({
 
                 allSwissMatches.value.push({
 
-                    id: 'm_' + Date.now() + Math.random(),
+                    id: uid('match'),
 
                     roundIndex: rIndex,
 
@@ -4923,7 +4659,7 @@ createApp({
 
             rememberState();
 
-            if (!allSwissMatchesScored.value || isSpectator.value) return;
+            if (!allSwissMatchesScored.value || isSpectator.value || status.value!=='playing') return;
 
             const activePool = players.value.filter(p => !p.advanced && !p.eliminated);
 
@@ -5011,34 +4747,43 @@ createApp({
 
 
 
-        const finishRoundRobin = () => {
-            if (tournamentMode.value === 'random_team_rr') {
-                updateFinalChampions();
-                status.value = 'champion_crowned';
-                archiveTournament();
-            } else {
-                status.value = 'swiss_finished';
-            }
-            saveToLocalStorage();
+        const finishRoundRobin = () => { if(!allRRMatchesScored.value||isSpectator.value||status.value!=='playing')return; 
+
+            if (tournamentMode.value === 'random_team_rr') { updateFinalChampions(); status.value = 'champion_crowned'; archiveTournament(); } 
+
+            else { status.value = 'swiss_finished'; }
+
+            saveToLocalStorage(); 
+
         };
+
+
 
         const finishBracket = () => {
-            if (!allBracketMatchesScored.value) return;
+
+            if (isSpectator.value||status.value!=='bracket'||!allBracketMatchesScored.value) return;
+
             status.value = 'champion_crowned';
-            updateFinalChampions();
-            archiveTournament();
+            updateFinalChampions();archiveTournament();
             saveToLocalStorage();
+
         };
+
+
 
         const finishRedemption = () => {
-            if (!canProgressRedemption.value) return;
+
+            if (isSpectator.value||status.value!=='redemption_bracket'||!canProgressRedemption.value) return;
+
             status.value = 'champion_crowned';
-            updateFinalChampions();
-            archiveTournament();
+            updateFinalChampions();archiveTournament();
             saveToLocalStorage();
+
         };
 
-        const forceFinishPhase = () => { status.value = 'swiss_finished'; saveToLocalStorage(); };
+
+
+        const forceFinishPhase = () => { if(isSpectator.value||teamEnabled.value||status.value!=='playing'||!allSwissMatchesScored.value){alert('請先完成本輪比分');return;}status.value = 'swiss_finished'; saveToLocalStorage(); };
 
 
 
@@ -5046,7 +4791,7 @@ createApp({
 
             if (isSpectator.value || status.value !== "swiss_finished") return;
 
-            if(teamEnabled.value) sizeOrType = "advanced";
+            if(teamEnabled.value) sizeOrType = 4;
 
             let participantList = [];
 
@@ -5142,7 +4887,7 @@ createApp({
 
 
 
-        const submitBout = () => {
+        const submitBout = () => { if(status.value==='champion_crowned')return;
 
             rememberState();
 
@@ -5180,7 +4925,7 @@ createApp({
 
         const allBracketMatchesScored = computed(() => {
 
-            if (!['bracket', 'champion_crowned'].includes(status.value)) return false;
+            if (!['bracket', 'champion_crowned'].includes(status.value)||!bracketMatches.value.length) return false;
 
             let valid = true;
 
@@ -5196,7 +4941,7 @@ createApp({
 
         const canProgressRedemption = computed(() => {
 
-            if (!['redemption_bracket', 'champion_crowned'].includes(status.value)) return false;
+            if (!['redemption_bracket', 'champion_crowned'].includes(status.value)||!wbMatches.value.length||!gfMatch.value) return false;
 
             let valid = true;
 
@@ -5222,9 +4967,9 @@ createApp({
 
                  sorted.sort((a, b) => {
 
-                     const rankA = a === finalChampion.value ? 1 : (a === finalRunnerUp.value ? 2 : (a === finalThird.value ? 3 : (a === finalFourth.value ? 4 : 5)));
+                     const rankA=rankOf(a);
 
-                     const rankB = b === finalChampion.value ? 1 : (b === finalRunnerUp.value ? 2 : (b === finalThird.value ? 3 : (b === finalFourth.value ? 4 : 5)));
+                     const rankB=rankOf(b);
 
                      if (rankA !== rankB) return rankA - rankB;
 
@@ -5289,342 +5034,140 @@ createApp({
 
 
         const STORAGE_KEY = 'beyblade_tournament_data_v6';
-        const BACKUP_FORMAT = 'BEYBLADE_X_FULL_BACKUP';
-        const BACKUP_SCHEMA_VERSION = 2;
-        const IDB_NAME = 'beyblade_x_local_backup';
-        const IDB_STORE = 'snapshots';
+        const buildState = () => ({
+                tournamentId:tournamentId.value,
 
-        let isHydratingStorage = false;
-        let storageReady = false;
-        let idbSnapshotTimer = null;
-        let idbWriteQueue = Promise.resolve();
-        let saveFailureAlertShown = false;
+                seedByRating:seedByRating.value,clubAvoid:clubAvoid.value,clubText:clubText.value,bonusLedger:bonusLedger.value, teamEnabled:teamEnabled.value, teamSize:teamSize.value, teamGrouping:teamGrouping.value, teamFormat:teamFormat.value,
 
-        const toPlainData = value => JSON.parse(JSON.stringify(value));
+                status: status.value, tournamentMode: tournamentMode.value, players: players.value, bracketOrientation: bracketOrientation.value, redemptionOrientation: redemptionOrientation.value,
 
-        // 自動存檔、歷屆封存、完整備份共用同一份欄位清單，避免某些欄位只存在記憶體。
-        const buildStateSnapshot = () => ({
-            _savedAt: Date.now(),
-            tournamentId: tournamentId.value,
-            seedByRating: seedByRating.value,
-            clubAvoid: clubAvoid.value,
-            clubText: clubText.value,
-            bonusLedger: bonusLedger.value,
-            teamEnabled: teamEnabled.value,
-            teamSize: teamSize.value,
-            teamGrouping: teamGrouping.value,
-            teamFormat: teamFormat.value,
+                currentRound: currentRound.value, allSwissMatches: allSwissMatches.value, rrGroups: rrGroups.value,
 
-            status: status.value,
-            tournamentMode: tournamentMode.value,
-            players: players.value,
-            bracketOrientation: bracketOrientation.value,
-            redemptionOrientation: redemptionOrientation.value,
+                bracketMatches: bracketMatches.value, currentBracketRoundIndex: currentBracketRoundIndex.value, bracketRoundNames: bracketRoundNames.value, normalBronzeMatch: normalBronzeMatch.value,
 
-            currentRound: currentRound.value,
-            allSwissMatches: allSwissMatches.value,
-            rrGroups: rrGroups.value,
+                wbMatches: wbMatches.value, lbMatches: lbMatches.value, gfMatch: gfMatch.value, redemptionBronzeMatch: redemptionBronzeMatch.value, currentRedemptionPhase: currentRedemptionPhase.value,
 
-            bracketMatches: bracketMatches.value,
-            currentBracketRoundIndex: currentBracketRoundIndex.value,
-            bracketRoundNames: bracketRoundNames.value,
-            normalBronzeMatch: normalBronzeMatch.value,
+                finalChampion: finalChampion.value, finalRunnerUp: finalRunnerUp.value, finalThird: finalThird.value, finalFourth: finalFourth.value,
 
-            wbMatches: wbMatches.value,
-            lbMatches: lbMatches.value,
-            gfMatch: gfMatch.value,
-            redemptionBronzeMatch: redemptionBronzeMatch.value,
-            currentRedemptionPhase: currentRedemptionPhase.value,
+                preTournamentRatings: preTournamentRatings.value, surgeThreshold: surgeThreshold.value, placementBonusApplied: placementBonusApplied.value,
 
-            finalChampion: finalChampion.value,
-            finalRunnerUp: finalRunnerUp.value,
-            finalThird: finalThird.value,
-            finalFourth: finalFourth.value,
-
-            preTournamentRatings: preTournamentRatings.value,
-            surgeThreshold: surgeThreshold.value,
-            surgeAdjustments: surgeAdjustments.value,
-            placementBonusApplied: placementBonusApplied.value,
-
-            globalPlayers: globalPlayers.value
+                globalPlayers: globalPlayers.value,
+                surgeAdjustments:surgeAdjustments.value
+            });
+        const VERSION=3, BACKUP_KEY='beyblade_complete_v93';
+        let db=null, fallback=false, revision=null, lastSnapshot=null, lastStateText='', queued=false, pending=null, writing=false, conflict=false;
+        const safeGet=key=>{try{return localStorage.getItem(key);}catch(e){return null;}};
+        const safeRemove=key=>{try{localStorage.removeItem(key);}catch(e){}};
+        const openDB=()=>new Promise((resolve,reject)=>{
+            if(!globalThis.indexedDB){reject(Error('IndexedDB 不可用'));return;}
+            const request=indexedDB.open('beyblade_v93',1);
+            request.onupgradeneeded=()=>request.result.createObjectStore('records');
+            request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('DB_BLOCKED'));
         });
-
-        const buildFullBackupPackage = (state = buildStateSnapshot()) => ({
-            format: BACKUP_FORMAT,
-            schemaVersion: BACKUP_SCHEMA_VERSION,
-            app: 'BEYBLADE X 賽事管理系統',
-            exportedAt: new Date().toISOString(),
-            data: {
-                state: toPlainData(state),
-                globalPlayers: toPlainData(globalPlayers.value),
-                history: toPlainData(history.value),
-                audit: toPlainData(audit.value.slice(-200))
-            }
+        const readDB=()=>new Promise((resolve,reject)=>{
+            const tx=db.transaction('records','readonly'), r=tx.objectStore('records').get('complete');
+            r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);
         });
-
-        const openBeybladeDB = () => new Promise((resolve, reject) => {
-            if (!('indexedDB' in window)) {
-                reject(new Error('此瀏覽器不支援 IndexedDB'));
-                return;
-            }
-            const request = indexedDB.open(IDB_NAME, 1);
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
-            };
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error || new Error('IndexedDB 開啟失敗'));
-            request.onblocked = () => reject(new Error('IndexedDB 被其他分頁阻擋，請關閉重複開啟的賽事頁面後重試'));
+        const snapshot=()=>({schema:'BEYBLADE_COMPLETE',version:VERSION,savedAt:new Date().toISOString(),state:clone(buildState()),history:clone(history.value),audit:clone(audit.value)});
+        const storageFailure=e=>{console.error('存檔失敗',e);storageStatus.value='尚未寫入裝置';storageError.value='目前資料仍在網頁中，但裝置存檔失敗。請先匯出完整備份，不要關閉頁面。';};
+        const storageConflict=()=>{conflict=true;storageStatus.value='其他分頁已更新';storageError.value='偵測到其他分頁修改同一資料，已停止覆寫。請匯出此分頁備份，再重新整理並只保留一個裁判分頁。';};
+        const writeDB=entry=>new Promise((resolve,reject)=>{
+            const tx=db.transaction('records','readwrite'), store=tx.objectStore('records'), get=store.get('complete');
+            let competing=false;
+            get.onsuccess=()=>{if((get.result?.revision||null)!==revision){competing=true;tx.abort();return;}store.put(entry,'complete');};
+            tx.oncomplete=()=>resolve();tx.onabort=()=>reject(competing?Error('CONFLICT'):tx.error||Error('寫入中止'));tx.onerror=()=>{};
         });
-
-        const writeSnapshotToIndexedDB = async packageData => {
-            const db = await openBeybladeDB();
-            return new Promise((resolve, reject) => {
-                let settled = false;
-                const finish = (ok, value) => {
-                    if (settled) return;
-                    settled = true;
-                    try { db.close(); } catch (e) {}
-                    ok ? resolve(value) : reject(value);
-                };
-                let tx;
-                try {
-                    tx = db.transaction(IDB_STORE, 'readwrite');
-                    tx.objectStore(IDB_STORE).put(packageData, 'latest');
-                    tx.oncomplete = () => {
-                        finish(true, true);
-                        try {
-                            const snapshotHistory = JSON.stringify(packageData?.data?.history || []);
-                            const currentHistory = JSON.stringify(history.value || []);
-                            const snapshotAudit = JSON.stringify((packageData?.data?.audit || []).slice(-200));
-                            const currentAudit = JSON.stringify((audit.value || []).slice(-200));
-                            if (snapshotHistory === currentHistory) localStorage.removeItem(HISTORY_KEY);
-                            if (snapshotAudit === currentAudit) localStorage.removeItem(AUDIT_KEY);
-
-                            const savedState = packageData?.data?.state;
-                            if (savedState) {
-                                let currentSavedAt = 0;
-                                try {
-                                    const current = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-                                    currentSavedAt = Number(current?._savedAt || 0);
-                                } catch (e) {}
-                                if (Number(savedState._savedAt || 0) >= currentSavedAt) {
-                                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedState)); }
-                                    catch (e) { console.warn('IndexedDB 快照已安全保存，但 localStorage 主存檔仍無法回填：', e); }
-                                }
-                            }
-                        } catch (cleanupError) {
-                            console.warn('IndexedDB 已寫入，但清理舊式 localStorage 副本時發生問題：', cleanupError);
+        const writeFallback=entry=>{
+            const old=JSON.parse(safeGet(BACKUP_KEY)||'null');
+            if((old?.revision||null)!==revision)throw Error('CONFLICT');
+            // The old audit was intentionally compacted; free only that expendable key before retrying.
+            safeRemove('beyblade_audit_v8');
+            localStorage.setItem(BACKUP_KEY,JSON.stringify(entry));
+        };
+        const drain=async()=>{
+            if(writing||conflict||!ready.value||isSpectator.value)return;
+            writing=true;
+            try{while(pending){const entry=pending;pending=null;entry.revision=uid('revision');
+                try{if(fallback)writeFallback(entry);else await writeDB(entry);revision=entry.revision;storageError.value='';if(!pending&&!queued)storageStatus.value=fallback?'已存檔（相容模式）':'已存檔（IndexedDB）';safeRemove('beyblade_audit_v8');}
+                catch(e){if(e.message==='CONFLICT'){storageConflict();break;}storageFailure(e);break;}
+            }}finally{writing=false;}
+        };
+        const scheduleSave=()=>{
+            if(queued||!ready.value||isSpectator.value||conflict)return;
+            storageStatus.value='存檔中…';queued=true;queueMicrotask(()=>{queued=false;if(!ready.value||isSpectator.value)return;
+                try{
+                    const next=snapshot();
+                    const stateText=JSON.stringify([next.state,next.history]);
+                    if(stateText===lastStateText && !storageError.value){if(!writing&&!pending)storageStatus.value=fallback?'已存檔（相容模式）':'已存檔（IndexedDB）';return;}
+                    if(stateText!==lastStateText){
+                        if(lastSnapshot){undoStack.value.push(lastSnapshot);if(undoStack.value.length>12)undoStack.value.shift();}
+                        recordAudit(lastSnapshot?.state,next.state);
+                        next.audit=clone(audit.value);lastSnapshot=next;lastStateText=stateText;
+                    }
+                    pending=next;storageStatus.value='存檔中…';broadcastState(next.state);void drain();
+                }catch(e){storageFailure(e);}
+            });
+        };
+        const saveToLocalStorage=()=>scheduleSave();
+        const validateState = p=>{
+            if(!p||!Array.isArray(p.players)||!Array.isArray(p.globalPlayers)||!['setup','playing','swiss_finished','bracket','redemption_bracket','champion_crowned'].includes(p.status)||!['swiss','round_robin','super_round_robin','redemption','single_elimination','team_3v3','team_2v2','random_team_rr','random_team_2v2'].includes(p.tournamentMode))throw Error('備份格式或賽制無效');
+            if(p.players.some(x=>!x||!validName(x.name)||x.isTeam&&(!Array.isArray(x.members)||x.members.some(m=>!m||!validName(m.name)))))throw Error('名單格式無效');
+            const names=personNames(p.players);if(new Set(names).size!==names.length||new Set(p.players.map(x=>x.name)).size!==p.players.length)throw Error('選手或隊伍名稱重複');
+            if(p.globalPlayers.some(x=>!x||!validName(x.name)||!Number.isFinite(x.score))||new Set(p.globalPlayers.map(x=>x.name)).size!==p.globalPlayers.length)throw Error('總榜資料無效');
+            for(const k of ['allSwissMatches','rrGroups','bracketMatches','wbMatches','lbMatches'])if(p[k]!=null&&!Array.isArray(p[k]))throw Error('賽程格式無效：'+k);
+        };
+        const restoreEnvelope=env=>{
+            validateState(env.state);
+            globalPlayers.value=env.state.globalPlayers;
+            history.value=Array.isArray(env.history)?env.history:[];
+            audit.value=trimAudit(env.audit);
+            loadFromStateObject(env.state);
+        };
+        const normalizeHistory=entries=>{if(!Array.isArray(entries))throw Error('歷史格式無效');return entries.map((h,i)=>{if(!h||!h.state||!h.date)throw Error('歷史紀錄格式無效');const state=h.state;if(!state.tournamentId)state.tournamentId='legacy_'+h.date+'_'+i;return h;});};
+        const loadInitial=async()=>{
+            try{
+                try{db=await openDB();}catch(e){if(e.message==='DB_BLOCKED')throw e;console.warn('IndexedDB unavailable',e);fallback=true;}
+                let saved=fallback?JSON.parse(safeGet(BACKUP_KEY)||'null'):await readDB();
+                // If IndexedDB became unavailable earlier, promote a newer complete fallback if no DB copy exists.
+                if(!saved&&!fallback){const migration=JSON.parse(safeGet(BACKUP_KEY)||'null');if(migration){restoreEnvelope(migration);saved=null;}}
+                if(saved){revision=saved.revision||null;restoreEnvelope(saved);}
+                else if(!history.value.length&&!players.value.length){
+                    readAudit();loadGlobalStats();
+                    const legacy=safeGet(STORAGE_KEY), legacyHistory=safeGet('beyblade_history_v1');
+                    if(legacyHistory)history.value=normalizeHistory(JSON.parse(legacyHistory));
+                    if(legacy){const p=JSON.parse(legacy);if(!Array.isArray(p.globalPlayers))p.globalPlayers=clone(globalPlayers.value);validateState(p);
+                        const separate=clone(globalPlayers.value);
+                        globalPlayers.value=p.globalPlayers;
+                        if(p.status==='setup'&&separate.length)globalPlayers.value=separate;
+                        loadFromStateObject(p);
+                        if(p.status!=='setup'&&separate.length&&JSON.stringify(separate)!==JSON.stringify(p.globalPlayers)){
+                            console.warn('舊版全局積分與賽事快照不一致，保留賽事快照，以避免重複獎勵。');
+                            alert('舊版總榜與賽事快照不一致：此次以賽事快照為準。原始舊版資料仍保留，建議先匯出並人工核對積分。');
                         }
-                    };
-                    tx.onerror = () => finish(false, tx.error || new Error('IndexedDB 寫入失敗'));
-                    tx.onabort = () => finish(false, tx.error || new Error('IndexedDB 寫入中止'));
-                } catch (e) {
-                    finish(false, e);
-                }
-            });
-        };
-
-        const readSnapshotFromIndexedDB = async () => {
-            const db = await openBeybladeDB();
-            return new Promise((resolve, reject) => {
-                let tx;
-                try {
-                    tx = db.transaction(IDB_STORE, 'readonly');
-                    const request = tx.objectStore(IDB_STORE).get('latest');
-                    request.onsuccess = () => resolve(request.result || null);
-                    request.onerror = () => reject(request.error || new Error('IndexedDB 讀取失敗'));
-                    tx.oncomplete = () => db.close();
-                    tx.onerror = () => {
-                        db.close();
-                        reject(tx.error || new Error('IndexedDB 讀取交易失敗'));
-                    };
-                    tx.onabort = () => {
-                        db.close();
-                        reject(tx.error || new Error('IndexedDB 讀取交易中止'));
-                    };
-                } catch (e) {
-                    db.close();
-                    reject(e);
-                }
-            });
-        };
-
-        const persistIndexedDBInOrder = packageData => {
-            idbWriteQueue = idbWriteQueue
-                .catch(() => {})
-                .then(() => writeSnapshotToIndexedDB(packageData));
-            return idbWriteQueue;
-        };
-
-        const queueIndexedDBSnapshot = (packageData, immediate = false) => {
-            if (idbSnapshotTimer) {
-                clearTimeout(idbSnapshotTimer);
-                idbSnapshotTimer = null;
-            }
-            if (immediate) return persistIndexedDBInOrder(packageData);
-
-            idbSnapshotTimer = setTimeout(() => {
-                idbSnapshotTimer = null;
-                persistIndexedDBInOrder(packageData).catch(error => {
-                    console.warn('IndexedDB 備援快照寫入失敗：', error);
-                });
-            }, 350);
-            return Promise.resolve(true);
-        };
-
-        const restoreSnapshotFromIndexedDB = async () => {
-            try {
-                const packageData = await readSnapshotFromIndexedDB();
-                if (!packageData || packageData.format !== BACKUP_FORMAT || !packageData.data) return;
-
-                const savedState = packageData.data.state;
-                let currentState = null;
-                try {
-                    const currentRaw = localStorage.getItem(STORAGE_KEY);
-                    currentState = currentRaw ? JSON.parse(currentRaw) : null;
-                } catch (e) {
-                    console.warn('localStorage 主存檔無法讀取，將檢查 IndexedDB 快照：', e);
-                }
-
-                const indexedSavedAt = Number(savedState?._savedAt || 0);
-                const localSavedAt = Number(currentState?._savedAt || 0);
-                const shouldRestoreState = !!savedState && (!currentState || indexedSavedAt >= localSavedAt);
-
-                if (shouldRestoreState) {
-                    if (Array.isArray(packageData.data.globalPlayers)) {
-                        globalPlayers.value = packageData.data.globalPlayers;
                     }
-                    loadFromStateObject(savedState);
                 }
-
-                // 合併舊版 localStorage 與 IndexedDB 的歷屆紀錄，避免同一筆資料因更新時間不同而遺失。
-                if (Array.isArray(packageData.data.history)) {
-                    const entries = [...(Array.isArray(history.value) ? history.value : []), ...packageData.data.history];
-                    const byId = new Map();
-                    entries.forEach((entry, index) => {
-                        if (!entry || !entry.state) return;
-                        const key = entry.tournamentId
-                            ? `id:${entry.tournamentId}`
-                            : `legacy:${entry.date || 'unknown'}:${entry.state._savedAt || index}`;
-                        const existing = byId.get(key);
-                        const currentAt = Number(existing?.state?._savedAt || 0);
-                        const entryAt = Number(entry.state?._savedAt || 0);
-                        if (!existing || entryAt >= currentAt) byId.set(key, entry);
-                    });
-                    history.value = [...byId.values()].sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
-                }
-
-                if (Array.isArray(packageData.data.audit)) {
-                    const mergedAudit = [...(Array.isArray(audit.value) ? audit.value : []), ...packageData.data.audit];
-                    const byDate = new Map();
-                    mergedAudit.forEach(item => {
-                        if (item?.date) byDate.set(`${item.date}:${JSON.stringify(item.after || {})}`, item);
-                    });
-                    audit.value = [...byDate.values()]
-                        .sort((a, b) => new Date(a.date) - new Date(b.date))
-                        .slice(-200);
-                }
-
-                // 回填主存檔只在 IndexedDB 快照較新時進行；歷屆 / 稽核資料只由 IndexedDB 保存。
-                if (shouldRestoreState && savedState) {
-                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedState)); }
-                    catch (e) { console.warn('IndexedDB 已恢復，但主存檔回填失敗：', e); }
-                    try { localStorage.setItem('beyblade_global_stats_v1', JSON.stringify(globalPlayers.value)); }
-                    catch (e) { console.warn('IndexedDB 已恢復，但全域積分副本回填失敗：', e); }
-                }
-
-                // 把合併後的完整資料重新存成單一快照；成功後會安全清除舊 history / audit key。
-                queueIndexedDBSnapshot(buildFullBackupPackage(), true).catch(error => {
-                    console.warn('合併歷史資料後無法更新 IndexedDB 快照：', error);
-                });
-            } catch (e) {
-                // 第一次使用新版時可能尚無 IndexedDB 資料，這是正常狀況。
-                console.info('IndexedDB 尚無可用快照或讀取失敗，沿用 localStorage：', e);
-            }
-        };
-
-        const saveToLocalStorage = () => {
-            if (isSpectator.value || isHydratingStorage) return;
-
-            let stateToSave;
-            let next;
-            try {
-                stateToSave = buildStateSnapshot();
-                next = JSON.stringify(stateToSave);
-            } catch (e) {
-                console.error('賽事資料無法轉成 JSON：', e);
-                if (!saveFailureAlertShown) {
-                    saveFailureAlertShown = true;
-                    alert('存檔失敗：資料包含無法序列化的內容。請立即匯出完整備份並保留目前頁面。');
-                }
-                return;
-            }
-
-            let localStorageError = null;
-            let previous = null;
-            try {
-                previous = localStorage.getItem(STORAGE_KEY);
-            } catch (e) {
-                console.warn('讀取舊存檔失敗，仍會嘗試寫入新存檔：', e);
-            }
-
-            try {
-                recordAudit(previous, next);
-                localStorage.setItem(STORAGE_KEY, next);
-
-                // 這些舊 key 僅作相容副本；寫不進去不會中斷主存檔。
-                try { localStorage.setItem('beyblade_global_stats_v1', JSON.stringify(globalPlayers.value)); }
-                catch (e) { console.warn('全域積分相容副本寫入失敗：', e); }
-                // 歷屆紀錄與稽核資料由完整 IndexedDB 快照保存，不再反覆塞回 localStorage。
-            } catch (e) {
-                localStorageError = e;
-                console.error('localStorage 主存檔失敗：', e);
-            }
-
-            let fullPackage;
-            try {
-                fullPackage = buildFullBackupPackage(stateToSave);
-            } catch (e) {
-                console.error('組合完整備份資料失敗：', e);
-                if (!saveFailureAlertShown) {
-                    saveFailureAlertShown = true;
-                    alert('完整備份資料組合失敗，請立即使用匯出功能並保留目前頁面。');
-                }
-                broadcastState(stateToSave);
-                return;
-            }
-
-            if (localStorageError) {
-                const reason = `${localStorageError?.name || 'Error'}: ${localStorageError?.message || String(localStorageError)}`;
-                // localStorage 滿了或被 Safari 封鎖時，立即嘗試 IndexedDB，不等待 debounce。
-                queueIndexedDBSnapshot(fullPackage, true).then(() => {
-                    if (!saveFailureAlertShown) {
-                        saveFailureAlertShown = true;
-                        alert(`此裝置 localStorage 寫入失敗（${reason}）。資料已改存到瀏覽器資料庫（IndexedDB）；請再按一次「備份資料 JSON」下載完整備份。`);
-                    }
-                }).catch(idbError => {
-                    console.error('localStorage 與 IndexedDB 均無法存檔：', idbError);
-                    if (!saveFailureAlertShown) {
-                        saveFailureAlertShown = true;
-                        alert(`嚴重：localStorage 與 IndexedDB 都無法存檔（${idbError?.name || 'Error'}: ${idbError?.message || String(idbError)}）。請不要關閉或重新整理此頁，立刻匯出完整備份。`);
-                    }
-                });
-            } else {
-                saveFailureAlertShown = false;
-                queueIndexedDBSnapshot(fullPackage, false);
-            }
-
-            broadcastState(stateToSave);
+                if(status.value==='champion_crowned'&&!history.value.some(h=>h.state?.tournamentId===tournamentId.value))archiveTournament();
+                ready.value=true;
+                if(saved && JSON.stringify([saved.state,saved.history])===JSON.stringify([buildState(),history.value])){
+                    lastSnapshot=snapshot();lastStateText=JSON.stringify([lastSnapshot.state,lastSnapshot.history]);
+                    storageStatus.value=fallback?'已存檔（相容模式）':'已存檔（IndexedDB）';safeRemove('beyblade_audit_v8');
+                }else scheduleSave();
+            }catch(e){console.error(e);storageError.value='舊資料讀取失敗；未覆寫原始資料。請保留舊版備份並還原有效 JSON。';storageStatus.value='讀取失敗';conflict=true;ready.value=true;}
         };
 
         const loadFromStateObject = (parsed) => {
 
+            validateState(parsed);
             if(parsed.tournamentMode==='redemption' && parsed.status==='redemption_bracket' && parsed.wbMatches?.length && parsed.lbMatches?.length!==2*(parsed.wbMatches.length-1)) throw Error("舊版敗部賽程請先用 V7 完賽");
 
             seedByRating.value=!!parsed.seedByRating;clubAvoid.value=!!parsed.clubAvoid;clubText.value=parsed.clubText||"";bonusLedger.value=parsed.bonusLedger||{};
 
-            teamEnabled.value = !!parsed.teamEnabled; teamSize.value=parsed.teamSize||3; teamGrouping.value=parsed.teamGrouping||"manual"; teamFormat.value=parsed.teamFormat||"single";
+            tournamentId.value=parsed.tournamentId||uid('event');
+            teamEnabled.value=!!parsed.teamEnabled||['team_3v3','team_2v2','random_team_rr','random_team_2v2'].includes(parsed.tournamentMode)||parsed.players.some(p=>p.isTeam);
+            teamSize.value=parsed.teamSize||(parsed.tournamentMode.includes('2v2')?2:3);
+            teamGrouping.value=parsed.teamGrouping||(parsed.tournamentMode.startsWith('random_team')?'random':'manual');
+            teamFormat.value=parsed.teamFormat||(parsed.tournamentMode==='random_team_rr'?'rr':'single');
+            if(parsed.tournamentMode==='random_team_rr'&&parsed.status!=='setup')teamFormat.value='rr';
 
             status.value = parsed.status || 'setup'; tournamentMode.value = parsed.tournamentMode || 'swiss';
 
@@ -5636,23 +5179,23 @@ createApp({
 
             currentRedemptionPhase.value = parsed.currentRedemptionPhase || 0; bracketRoundNames.value = parsed.bracketRoundNames || [];
 
-            if (parsed.preTournamentRatings) preTournamentRatings.value = parsed.preTournamentRatings;
+            preTournamentRatings.value=parsed.preTournamentRatings||{};surgeAdjustments.value=parsed.surgeAdjustments||[];
 
             if (parsed.surgeThreshold) surgeThreshold.value = parsed.surgeThreshold;
 
-            if (parsed.placementBonusApplied !== undefined) placementBonusApplied.value = parsed.placementBonusApplied;
+            placementBonusApplied.value=!!parsed.placementBonusApplied;
 
-            if (Array.isArray(parsed.globalPlayers)) globalPlayers.value = parsed.globalPlayers;
-            if (Array.isArray(parsed.surgeAdjustments)) surgeAdjustments.value = parsed.surgeAdjustments;
-            tournamentId.value = parsed.tournamentId || (parsed.status && parsed.status !== 'setup' ? `restored-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : '');
+            if (parsed.globalPlayers && isSpectator.value) globalPlayers.value = parsed.globalPlayers;
 
 
 
             allSwissMatches.value=[];rrGroups.value=[];normalBronzeMatch.value=null;gfMatch.value=null;redemptionBronzeMatch.value=null;
 
             players.value = parsed.players || [];
-
-            const link = (pObj) => pObj ? (players.value.find(p => p.id === pObj.id) || pObj) : null;
+            // Numeric timestamp IDs in the legacy version can collide. Name and ID are both checked.
+            const used=new Set();
+            for(const p of players.value){if(p.id==null||used.has(String(p.id)))p.id=uid('p');used.add(String(p.id));for(const m of p.members||[]){if(m.id==null||used.has(String(m.id)))m.id=uid('member');used.add(String(m.id));}}
+            const link = pObj => pObj ? (players.value.find(p=>p.name===pObj.name&&String(p.id)===String(pObj.id))||players.value.find(p=>p.name===pObj.name)||null) : null;
 
             if (parsed.allSwissMatches) { parsed.allSwissMatches.forEach(m => { m.player1 = link(m.player1); m.player2 = link(m.player2); }); allSwissMatches.value = parsed.allSwissMatches; }
 
@@ -5670,104 +5213,41 @@ createApp({
 
             finalChampion.value = link(parsed.finalChampion); finalRunnerUp.value = link(parsed.finalRunnerUp); finalThird.value = link(parsed.finalThird); finalFourth.value = link(parsed.finalFourth);
 
-            if(!isSpectator.value) onScoreChange();
+            if(!isSpectator.value&&status.value==='champion_crowned'&&!placementBonusApplied.value&&(!finalChampion.value||!finalRunnerUp.value))updateFinalChampions();
+            if(status.value==='setup'&&teamEnabled.value&&teamGrouping.value==='random'&&players.value.some(p=>p.isTeam))restoreTeamRoster();
 
         };
 
-        const downloadFile = (name, data, type) => {
-            const blob = new Blob([data], { type });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = name;
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 3000);
-        };
+        const downloadFile=(name,data,type)=>{const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body?.appendChild(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 
-        const exportBackup = () => {
-            try {
-                const packageData = buildFullBackupPackage();
-                const json = JSON.stringify(packageData, null, 2);
-                const dateTag = new Date().toISOString().slice(0, 10);
-                downloadFile(`beyblade-full-backup-${dateTag}.json`, json, 'application/json;charset=utf-8');
-                alert(`完整備份已產生：目前賽事、${packageData.data.history.length} 筆歷屆紀錄、${packageData.data.audit.length} 筆最近操作稽核。請確認檔案已下載。`);
-            } catch (e) {
-                console.error('完整備份匯出失敗：', e);
-                alert('備份匯出失敗：' + (e?.message || '未知錯誤'));
+        const exportBackup=()=>downloadFile('beyblade-backup-v9.3.json',JSON.stringify(snapshot(),null,2),'application/json');
+        const importData=data=>{
+            if(Array.isArray(data)){
+                const incoming=normalizeHistory(clone(data));
+                const byId=new Map(history.value.map(h=>[h.state.tournamentId||h.date,h]));
+                for(const h of incoming){const key=h.state.tournamentId||h.date;if(!byId.has(key))byId.set(key,h);}
+                history.value=[...byId.values()].sort((a,b)=>String(a.date).localeCompare(String(b.date)));saveToLocalStorage();return true;
             }
+            const legacy=!data?.state;
+            const env=legacy?{state:data,history:clone(history.value),audit:clone(audit.value)}:data;
+            if(!legacy&&(env.schema!=='BEYBLADE_COMPLETE'||env.version!==VERSION))throw Error('不支援的備份版本');
+            validateState(env.state);env.history=normalizeHistory(env.history||[]);
+            const previous=snapshot();
+            try{restoreEnvelope(clone(env));if(status.value==='champion_crowned')archiveTournament();saveToLocalStorage();}
+            catch(e){restoreEnvelope(previous);throw e;}
+            return legacy;
         };
-
-        const importBackup = () => {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = '.json,application/json';
-
-            input.onchange = async () => {
-                const file = input.files?.[0];
-                if (!file) return;
-
-                try {
-                    const parsed = JSON.parse(await file.text());
-                    const isFullBackup = parsed?.format === BACKUP_FORMAT && parsed?.data;
-                    const state = isFullBackup ? parsed.data.state : parsed;
-                    const importedGlobalPlayers = isFullBackup ? parsed.data.globalPlayers : state?.globalPlayers;
-                    const validStatuses = ['setup', 'playing', 'swiss_finished', 'bracket', 'redemption_bracket', 'champion_crowned'];
-
-                    if (!state || !Array.isArray(state.players) || !validStatuses.includes(state.status)) {
-                        throw new Error('備份格式不正確，缺少必要的賽事資料。');
-                    }
-                    if (importedGlobalPlayers !== undefined && !Array.isArray(importedGlobalPlayers)) {
-                        throw new Error('備份中的全域積分資料格式不正確。');
-                    }
-
-                    const hasHistory = isFullBackup && Array.isArray(parsed.data.history);
-                    const hasAudit = isFullBackup && Array.isArray(parsed.data.audit);
-                    const confirmText = hasHistory
-                        ? `確定還原完整備份？\n包含 ${parsed.data.history.length} 筆歷屆紀錄及 ${hasAudit ? parsed.data.audit.length : 0} 筆操作稽核。\n目前裝置上的賽事與歷史資料將被覆蓋。建議先在目前裝置匯出備份。`
-                        : '這是舊版備份，裡面沒有完整歷屆紀錄與積分分析資料。確定只還原賽事及積分？目前裝置既有歷屆紀錄會保留。';
-                    if (!confirm(confirmText)) return;
-
-                    isHydratingStorage = true;
-                    try {
-                        if (Array.isArray(importedGlobalPlayers)) globalPlayers.value = importedGlobalPlayers;
-                        if (hasHistory) history.value = parsed.data.history;
-                        if (hasAudit) audit.value = parsed.data.audit.slice(-200);
-                        loadFromStateObject(state);
-                    } finally {
-                        isHydratingStorage = false;
-                    }
-
-                    saveGlobalStats();
-                    saveToLocalStorage();
-                    try {
-                        await queueIndexedDBSnapshot(buildFullBackupPackage(), true);
-                    } catch (e) {
-                        console.warn('還原後 IndexedDB 備援寫入失敗：', e);
-                    }
-
-                    const restoredHistoryCount = hasHistory ? history.value.length : '未包含（保留本機原紀錄）';
-                    alert(`還原完成。歷屆紀錄：${restoredHistoryCount}。\n${hasHistory ? '已還原完整歷史分析資料。' : '這份舊備份沒有歷史資料，無法從分數反推出過去的賽事。'}`);
-                } catch (e) {
-                    console.error('備份還原失敗：', e);
-                    alert('備份還原失敗：' + (e?.message || '檔案損毀或格式不相容。'));
-                }
-            };
-
-            input.click();
-        };
+        const importBackup=()=>{if(!ready.value||isSpectator.value||isShuffling.value)return;const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=async()=>{try{if(!input.files[0])return;const data=JSON.parse(await input.files[0].text());if(!confirm(Array.isArray(data)?'合併歷屆紀錄（不覆蓋目前比賽與總榜）？':data.state?'還原完整備份會覆蓋目前資料（含歷史與總榜），請先備份。':'舊版備份只會還原當屆與總榜，現有歷史將保留。確定？'))return;const legacy=importData(data);alert(Array.isArray(data)?'已合併歷屆紀錄。':legacy?'已還原舊版備份，既有歷史保留；原檔未包含的歷史無法憑空補回。':'已載入完整備份，請確認存檔狀態為已存檔。');}catch(e){console.error(e);alert('備份還原失敗：'+e.message);}};input.click();};
 
         const exportCSV=()=>{const esc=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const rows=[['名次','名稱','勝','敗','得分','失分'],...finalPlayerStats.value.map((p,i)=>[i+1,p.name,p.wins,p.losses,p.totalPoints,p.pointsAgainst])];downloadFile('results.csv','\uFEFF'+rows.map(row=>row.map(esc).join(',')).join('\r\n'),'text/csv;charset=utf-8');};
 
-        const loadFromLocalStorage = () => { try { const saved = localStorage.getItem(STORAGE_KEY); if (saved) loadFromStateObject(JSON.parse(saved)); } catch (e) { console.error('主存檔讀取失敗：', e); alert('主存檔讀取失敗，系統會嘗試從 IndexedDB 備援恢復。請勿清除網站資料。'); } };
+        // Legacy load is handled atomically by loadInitial().
 
-        const broadcastState = (state) => { if (isSpectator.value) return; const dataStr = JSON.stringify(state); activeConnections.value.forEach(conn => { if (conn.open) conn.send(dataStr); }); };
+        const broadcastState = (state) => { if (isSpectator.value) return; const dataStr = JSON.stringify(state); activeConnections.value.forEach(conn => { try{if (conn.open) conn.send(dataStr);}catch(e){console.warn('觀戰連線',e);} }); };
 
         const resetTournamentState = () => {
 
-            archiveTournament(); rememberState(); if(status.value!=="champion_crowned" && status.value!=="setup"){Object.entries(preTournamentRatings.value).forEach(([name,score])=>{const gp=ensureGlobalPlayer(name);if(gp)gp.score=score;});saveGlobalStats();} bonusLedger.value={};
+            if(isShuffling.value)return;archiveTournament(); rememberState(); if(status.value!=="champion_crowned" && status.value!=="setup"){Object.entries(preTournamentRatings.value).forEach(([name,score])=>{const gp=ensureGlobalPlayer(name);if(gp)gp.score=score;});saveGlobalStats();} bonusLedger.value={};
 
             players.value.forEach(p => { p.played = 0; p.wins = 0; p.losses = 0; p.totalPoints = 0; p.pointsAgainst = 0; p.advanced = false; p.eliminated = false; p.playedOpponents = []; p.hadBye = false; });
 
@@ -5779,12 +5259,11 @@ createApp({
 
             finalChampion.value = null; finalRunnerUp.value = null; finalThird.value = null; finalFourth.value = null;
 
-            surgeAdjustments.value = []; placementBonusApplied.value = false;
-            tournamentId.value = '';
+            surgeAdjustments.value = []; placementBonusApplied.value = false;preTournamentRatings.value={};tournamentId.value=uid('event');
 
         };
 
-        const returnToSetup = () => { if (confirm('確定要返回首頁嗎？')) { resetTournamentState(); restoreTeamRoster(); status.value = 'setup'; saveToLocalStorage(); } };
+        const returnToSetup = () => { if (!isShuffling.value&&confirm(status.value==='champion_crowned'&&!placementBonusApplied.value?'本屆尚未發放名次獎勵，確定不發放並返回首頁？':'確定要返回首頁嗎？')) { resetTournamentState(); restoreTeamRoster(); status.value = 'setup'; saveToLocalStorage(); } };
 
         const toggleMode = () => {
 
@@ -5796,9 +5275,9 @@ createApp({
 
         };
 
-        const resetKeepPlayers = () => { if (confirm('保留目前名單，重新開始比賽嗎？')) { resetTournamentState(); restoreTeamRoster(); status.value="setup"; startTournament(); saveToLocalStorage(); } };
+        const resetKeepPlayers = () => { if (!isShuffling.value&&confirm('保留目前名單，重新開始比賽嗎？')) { resetTournamentState(); restoreTeamRoster(); status.value="setup"; startTournament(); saveToLocalStorage(); } };
 
-        const resetAll = () => { if (confirm('包含選手名單在內的所有資料都將被清空嗎？')) { players.value = []; resetTournamentState(); restoreTeamRoster(); status.value = 'setup'; saveToLocalStorage(); } };
+        const resetAll = () => { if (!isShuffling.value&&confirm('清空當屆名單及賽程？歷史與總榜仍保留。')) { resetTournamentState(); players.value = []; restoreTeamRoster(); status.value = 'setup'; saveToLocalStorage(); } };
 
 
 
@@ -5844,7 +5323,7 @@ createApp({
 
                     peerInstance.value.on('open', (id) => { qrImageUrl.value = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(window.location.origin + window.location.pathname + '?watch=' + id)}`; });
 
-                    peerInstance.value.on('connection', (conn) => { activeConnections.value.push(conn); spectatorCount.value = activeConnections.value.length; conn.on('open', () => { saveToLocalStorage(); }); conn.on('close', () => { activeConnections.value = activeConnections.value.filter(c => c !== conn); spectatorCount.value = activeConnections.value.length; }); });
+                    peerInstance.value.on('connection', (conn) => { activeConnections.value.push(conn); spectatorCount.value = activeConnections.value.length; conn.on('open', () => { try{conn.send(JSON.stringify(buildState()));}catch(e){console.warn('觀戰初始同步',e);} }); conn.on('close', () => { activeConnections.value = activeConnections.value.filter(c => c !== conn); spectatorCount.value = activeConnections.value.length; }); });
 
                 } catch (err) {}
 
@@ -5854,60 +5333,13 @@ createApp({
 
 
 
-        onMounted(async () => {
-            isSpectator.value = new URLSearchParams(location.search).has('watch');
-
-            if (!isSpectator.value) {
-                isHydratingStorage = true;
-                try {
-                    readAudit();
-                    loadGlobalStats();
-                    loadFromLocalStorage();
-                    try {
-                        const savedHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-                        history.value = Array.isArray(savedHistory) ? savedHistory : [];
-                    } catch (e) {
-                        console.warn('歷屆紀錄 localStorage 讀取失敗：', e);
-                        history.value = [];
-                    }
-                    await restoreSnapshotFromIndexedDB();
-                    // 首次升級時就把舊版 localStorage 的歷屆 / 稽核資料遷移至 IndexedDB，避免配額持續被舊 key 佔滿。
-                    try {
-                        await queueIndexedDBSnapshot(buildFullBackupPackage(), true);
-                    } catch (migrationError) {
-                        console.warn('初次完整快照遷移失敗，舊版本機資料仍會保留：', migrationError);
-                    }
-                } finally {
-                    isHydratingStorage = false;
-                    storageReady = true;
-                }
-            }
-
-            initPeer();
-        });
-
-        watch(
-            [
-                teamEnabled, teamSize, teamGrouping, teamFormat,
-                status, tournamentMode, players, currentRound,
-                allSwissMatches, rrGroups, bracketMatches, currentBracketRoundIndex,
-                bracketRoundNames, normalBronzeMatch, wbMatches, lbMatches,
-                gfMatch, redemptionBronzeMatch, currentRedemptionPhase,
-                finalChampion, finalRunnerUp, finalThird, finalFourth,
-                globalPlayers, preTournamentRatings, surgeAdjustments,
-                bonusLedger, placementBonusApplied, surgeThreshold,
-                bracketOrientation, redemptionOrientation,
-                seedByRating, clubAvoid, clubText, tournamentId
-            ],
-            () => {
-                if (storageReady && !isHydratingStorage && !isSpectator.value) saveToLocalStorage();
-            },
-            { deep: true }
-        );
+        onMounted(async()=>{isSpectator.value=new URLSearchParams(location.search).has('watch');if(isSpectator.value)ready.value=true;else await loadInitial();initPeer();});
+        watch([teamEnabled,teamSize,teamGrouping,teamFormat,status,tournamentMode,players,currentRound,allSwissMatches,rrGroups,bracketMatches,currentBracketRoundIndex,bracketRoundNames,normalBronzeMatch,wbMatches,lbMatches,gfMatch,redemptionBronzeMatch,currentRedemptionPhase,finalChampion,finalRunnerUp,finalThird,finalFourth,globalPlayers,preTournamentRatings,placementBonusApplied,bonusLedger,seedByRating,clubAvoid,clubText,surgeThreshold,bracketOrientation,redemptionOrientation],
+            ()=>scheduleSave(),{deep:true,flush:'post'});
 
         return {
 
-            showCareer,careerPeriod,careerRows,ratingTrend,periodRatings,seedByRating,clubAvoid,clubText,
+            ready,storageStatus,storageError,startError,showCareer,careerPeriod,careerRows,ratingTrend,periodRatings,seedByRating,clubAvoid,clubText,
 
             showStats,statsName,statsRows,statsTotal,audit,showAudit,exportAudit,undoLast,exportHistory,history,progress,searchName,exportBackup,importBackup,exportCSV,teamEnabled,teamSize,teamGrouping,teamFormat,configureTeam,selectTeam,selectIndividual,
 
